@@ -14,9 +14,14 @@ def _db():
     con.execute('create table if not exists setups(id integer primary key, ' +
                 ', '.join(c + (' text' if c in TEXT else ' real') for c in COLS) + ')')
     have = {r[1] for r in con.execute('pragma table_info(setups)')}
-    for c in COLS:                                   # upgrade older databases
+    for c in COLS:                                   # additive upgrades; preserve all existing rows
         if c not in have:
             con.execute('alter table setups add column ' + c + (' text' if c in TEXT else ' real'))
+    have = {r[1] for r in con.execute('pragma table_info(setups)')}
+    if 'history_key' not in have:
+        con.execute('alter table setups add column history_key text')
+    con.execute("create unique index if not exists idx_setups_history_key on setups(history_key) "
+                "where status='history' and history_key is not null")
     return con
 
 def _ensure():
