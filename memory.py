@@ -94,12 +94,20 @@ def cancel(sid):
     con = _db(); con.execute('delete from setups where id=?', (sid,)); con.commit(); con.close()
 
 def add_history(sym, row):
+    # Stable key makes repeated backfills idempotent without deleting prior learning rows.
+    row = dict(row)
+    row.setdefault('history_key', '%s|%s|%s' % (sym, row.get('tf', ''), int(row.get('t', 0) * 1000)))
     con = _db()
-    con.execute('insert into setups(%s) values(%s)' % (','.join(row), ','.join('?' * len(row))), list(row.values()))
-    con.commit(); con.close(); _c['dirty'] = True
+    cur = con.execute('insert or ignore into setups(%s) values(%s)' %
+                      (','.join(row), ','.join('?' * len(row))), list(row.values()))
+    inserted = cur.rowcount == 1
+    con.commit(); con.close()
+    if inserted: _c['dirty'] = True
+    return inserted
 
 def clear_history(sym):
-    con = _db(); con.execute("delete from setups where status='history' and symbol=?", (sym,)); con.commit(); con.close()
+    # Retained for compatibility only. Backfills must never erase historical outcomes.
+    return 0
 
 def finish_taken(sid, pnl, r, mfe, mae, reason):
     con = _db()
