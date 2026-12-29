@@ -17,7 +17,7 @@ MAX_SR = 10
 LOOKBACK = 290
 
 # Safety
-PAPER_MODE = True       # real orders only when you set this False yourself
+PAPER_MODE = True       # hard safety lock: this project supports paper trading only
 MAX_DAILY_LOSS_PCT = 3.0
 
 # Keys are read from the .env file next to this file (works from any folder), never written in code
