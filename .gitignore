@@ -4,3 +4,12 @@
 node_modules/
 dist/
 build/
+
+# Local runtime data (never commit databases, caches, or generated reports)
+trades.db
+trades.db-*
+cache/
+__pycache__/
+*.py[cod]
+backtest_result.json
+cmc_credits.json

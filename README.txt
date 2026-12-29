@@ -9,7 +9,7 @@ STRATEGY (scalp)
 - 15m = levels and confirmation only: the support/resistance channels (your SRchannel settings) on 15m.
 - Entry = a CLOSED 1m or 5m candle with a small body and a big wick that touches a 15m support (long, wick down)
   or resistance (short, wick up). The trade is placed within seconds of that candle closing. No waiting for more candles.
-- Stop sits just beyond the wick tip. TP = 2x the stop distance. Stop trails behind the last closed 1m/5m candle after +1R.
+- Stop sits just beyond the wick tip. TP = 2x the stop distance. Stop trails behind the last closed 1m/5m candle after +1R. Paper fills include configurable spread and slippage estimates.
 - Protections (config.py): FEE_PCT (0.05% per side is charged on every paper trade), MIN_STOP_PCT (skips trades whose
   stop is so tight that fees would eat it), MAX_CHASE_R (skips if price already ran), MAX_HOLD_MIN (closes dead trades
   after 45 minutes), news lock, daily loss limit, max 3 positions.
@@ -27,7 +27,11 @@ Market data: CoinMarketCap keyless API (free, no credits used).
 If a CoinMarketCap call fails, CoinGecko / alternative.me is used and the page shows which part fell back.
 
 Settings: config.py (SYMBOLS, TRADE_SIZE_USD, wick rule, SR numbers, news lock, max positions).
-Paper trades are saved in trades.db (SQLite). Coins that are not trading on Binance futures are skipped at start.
+Paper trades are saved in trades.db (SQLite). Open paper positions are persisted and restored after restart. Existing closed trades are preserved.
+The daily loss lock includes realized PnL today plus the latest marked unrealized PnL on open paper positions.
+Paper execution assumptions: FEE_PCT is charged per side; PAPER_SPREAD_BPS is the estimated full spread and
+PAPER_SLIPPAGE_BPS is adverse slippage per fill. These are estimates, not exchange-specific measured fills.
+Coins that are not trading on Binance futures are skipped at start.
 
 MEMORY (learning)
 - Every setup is saved with its context (trend, RSI, MACD, volume, stop size, hour, fear and greed, coin).
@@ -57,6 +61,16 @@ BACKTEST
 - It downloads 1m, 5m and 15m history from Binance (saved in the cache folder, reused for the rest of the day),
   replays the same trigger, stop, target, trailing stop, time stop and fees, then shows win rate, net PnL after fees,
   profit factor, drawdown, the equity curve, and results by coin, timeframe, side, hour and exit reason.
-- Fills are simulated: entry on the NEXT candle's open, stop checked before target when both are touched in one candle,
+- Fills are simulated: entry on the NEXT candle's open with spread/slippage, stop checked before target when both are touched in one candle,
   15m levels refreshed every hour. News lock and the memory filter are not replayed (no history for them).
 - Results: backtest_result.json. The first run for 14 days can take several minutes.
+
+
+REPAIR NOTES
+- This terminal is paper-only. PAPER_MODE must remain True; the app refuses to start or open a paper position if the safety flag is disabled.
+- Open paper positions are stored in the additive open_positions SQLite table and restored at startup.
+- Backfill no longer clears historical rows. A stable history key prevents duplicate imports on repeat runs.
+- Live scanner excludes the currently-forming 15m candle from support/resistance and indicator context.
+- When the public price feed is stale for more than 10 seconds, new entries and price-based position management are paused until fresh prices return.
+- .gitignore excludes local databases, cache and generated reports. If any of these were already committed, Git will continue tracking them until they are explicitly untracked; back up local data before changing tracking.
+- Funding is not yet included in simulated PnL: the public endpoint's last settled funding rate is not a guaranteed rate for the next settlement. Funding remains a known modelling limitation rather than an invented assumption.
