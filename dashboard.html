@@ -194,7 +194,8 @@ function api(path,method,data){
 function escText(v){return String(v==null?'':v)}
 function money(v){var cur=(workspaceData.settings||{}).currency||'USDT';return (cur==='EUR'?'€':cur==='USD'?'$':'')+Number(v||0).toFixed(2)+(cur==='USDT'?' USDT':'')}
 function dateText(sec){
- if(!sec)return '-';var d=new Date(Number(sec)*1000),tz=(workspaceData.settings||{}).timezone||'local';
+ if(!sec)return '-';var d=new Date(Number(sec)*1000),settings=workspaceData.settings||{},tz=settings.timezone||'local';
+ if(settings.date_format==='iso')return d.toISOString().replace('T',' ').slice(0,19)+' UTC';
  try{return d.toLocaleString(undefined,tz==='local'?{}:{timeZone:tz})}catch(e){return d.toLocaleString()}
 }
 function wsEl(tag,cls,txt){var e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e}
@@ -267,7 +268,7 @@ function renderFinance(root){
  var stats=S.stats||{},positions=S.positions||[],floating=0;
  positions.forEach(function(p){var q=coin(p.symbol),price=q&&q.p?q.p:p.entry;floating+=(price-p.entry)*p.qty*(p.side==='long'?1:-1)});
  var grid=wsEl('div','ws-kpis');
- [['Starting paper balance',money(1000)],['Realised PnL',money(stats.total)],['Today realised',money(stats.today)],['Unrealised PnL',money(floating)],['Current paper equity',money((stats.balance||1000)+floating)],['Closed trades',String(stats.n||0)],['Open positions',String(positions.length)],['Position size',money(S.size||100)]].forEach(function(k){grid.appendChild(wsKpi(k[0],k[1],k[1].indexOf('-')===0?'r':''))});
+ [['Starting paper balance',money((stats.balance||1000)-(stats.total||0))],['Realised PnL',money(stats.total)],['Today realised',money(stats.today)],['Unrealised PnL',money(floating)],['Current paper equity',money((stats.balance||1000)+floating)],['Closed trades',String(stats.n||0)],['Open positions',String(positions.length)],['Position size',money(S.size||100)]].forEach(function(k){grid.appendChild(wsKpi(k[0],k[1],k[1].indexOf('-')===0?'r':''))});
  root.appendChild(grid);
  var hist=wsCard('Closed paper trades'),wrap=wsEl('div','ws-table-wrap'),t=wsEl('table');
  t.innerHTML='<tr><th>Coin</th><th>Side</th><th>Entry</th><th>Exit</th><th>Net PnL</th><th>Reason</th><th>Closed</th></tr>';
@@ -294,8 +295,8 @@ function renderReview(root){
 }
 function renderSettings(root){
  var s=workspaceData.settings||{},card=wsCard('Display & dashboard preferences'),form=wsEl('div','ws-form');
- form.innerHTML='<label>Timezone<select id="set-timezone"><option value="local">Device local time</option><option value="UTC">UTC</option><option value="Europe/Berlin">Europe/Berlin</option><option value="Asia/Karachi">Asia/Karachi</option><option value="America/New_York">America/New_York</option></select></label><label>Display currency<select id="set-currency"><option>USDT</option><option>USD</option><option>EUR</option></select></label><label>Date format<select id="set-date"><option value="local">Localised</option><option value="iso">ISO</option></select></label><label>Dashboard refresh interval<select id="set-refresh"><option value="1">1 second</option><option value="2">2 seconds</option><option value="3">3 seconds</option><option value="5">5 seconds</option><option value="10">10 seconds</option></select></label>';
- $('set-timezone').value=s.timezone||'local';$('set-currency').value=s.currency||'USDT';$('set-date').value=s.date_format||'local';$('set-refresh').value=s.refresh_seconds||'1';
+ form.innerHTML='<label>Timezone<select id="set-timezone"><option value="local">Device local time</option><option value="UTC">UTC</option><option value="Europe/Berlin">Europe/Berlin</option><option value="Asia/Karachi">Asia/Karachi</option><option value="America/New_York">America/New_York</option></select></label><label>Display currency<select id="set-currency"><option>USDT</option><option>USD</option></select></label><label>Date format<select id="set-date"><option value="local">Localised</option><option value="iso">ISO</option></select></label><label>Dashboard refresh interval<select id="set-refresh"><option value="1">1 second</option><option value="2">2 seconds</option><option value="3">3 seconds</option><option value="5">5 seconds</option><option value="10">10 seconds</option></select></label>';
+ form.querySelector('#set-timezone').value=s.timezone||'local';form.querySelector('#set-currency').value=s.currency||'USDT';form.querySelector('#set-date').value=s.date_format||'local';form.querySelector('#set-refresh').value=s.refresh_seconds||'1';
  form.appendChild(wsBtn('Save preferences',function(){
   var vals={timezone:$('set-timezone').value,currency:$('set-currency').value,date_format:$('set-date').value,refresh_seconds:$('set-refresh').value};
   api('/api/workspace/settings','POST',{settings:vals}).then(function(){workspaceData.settings=vals;wsMessage('Preferences saved.');renderWorkspace();if(window.pollTimer)clearInterval(window.pollTimer);window.pollTimer=setInterval(poll,Number(vals.refresh_seconds)*1000)}).catch(function(e){wsMessage(e.message)});
@@ -348,5 +349,5 @@ function renderBT(){
   tb.appendChild(t);tb.appendChild(el('div','m','\u00a0'))})}
 $('btrun').onclick=function(){var q=new XMLHttpRequest();q.open('GET','/api/backtest_run?days='+$('btdays').value+'&rr='+$('btrr').value+'&min_stop='+$('btstop').value+'&fee='+$('btfee').value+'&trail='+($('bttrail').checked?1:0));q.onload=function(){setTimeout(btPoll,400)};q.send()};
 btPoll();setInterval(btPoll,3000);
-poll();window.pollTimer=setInterval(poll,Number((workspaceData.settings||{}).refresh_seconds||1)*1000);setInterval(draw,1000);window.onresize=draw;
+poll();loadWorkspace();window.pollTimer=setInterval(poll,1500);setInterval(draw,1000);window.onresize=draw;
 </script></body></html>
