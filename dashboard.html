@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#0d1117;color:#c9d1d9;font:13px Consolas,monospace}
-#top{display:flex;gap:16px;align-items:center;padding:8px 12px;background:#161b22;border-bottom:1px solid #30363d;flex-wrap:wrap}
+#top{display:flex;gap:16px;align-items:center;padding:8px 12px;background:#161b22;border-bottom:1px solid #30363d;flex-wrap:wrap;position:relative;z-index:5}#menu-toggle{font-size:17px;padding:5px 10px}#app-shell{display:flex;min-height:calc(100vh - 43px)}#sidebar{width:218px;flex:0 0 218px;background:#111820;border-right:1px solid #30363d;overflow:hidden;transition:width .24s ease,flex-basis .24s ease}#sidebar.collapsed{width:0;flex-basis:0;border:0}#side-inner{width:218px;padding:14px 10px}.side-brand{padding:7px 10px 18px;color:#8b949e;font-size:11px;letter-spacing:1.5px}.side-nav{display:flex;flex-direction:column;gap:5px}.side-nav button{width:100%;text-align:left;padding:10px 12px;border:1px solid transparent;background:transparent;color:#9da7b3;border-radius:6px;display:flex;gap:11px;align-items:center}.side-nav button:hover{background:#1b2632;color:#fff}.side-nav button.active{background:#1f3a5f;border-color:#244d7c;color:#fff}.nav-icon{width:18px;text-align:center;font-size:15px}.side-foot{margin:20px 10px 0;padding-top:12px;border-top:1px solid #30363d;color:#6e7681;font-size:10px}#workspace{min-width:0;flex:1}#section-placeholder{display:none;padding:18px;max-width:900px}#section-placeholder .section-card{background:#161b22;border:1px solid #30363d;border-radius:8px;padding:18px;margin-top:12px}#section-placeholder h2{margin:0 0 8px;color:#e6edf3;font-size:18px}#section-placeholder p{color:#8b949e;line-height:1.6}#section-placeholder .section-tag{display:inline-block;padding:4px 8px;border-radius:12px;background:#30363d;color:#d29922;font-size:11px}
 #price{font-size:22px;font-weight:bold}.g{color:#3fb950}.r{color:#f85149}.m{color:#8b949e}.y{color:#d29922}
 #grid{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:8px;padding:8px}
 .card{background:#161b22;border:1px solid #30363d;border-radius:6px;padding:8px;margin-bottom:8px}
@@ -25,9 +25,9 @@ button.on{background:#1f6feb;border-color:#1f6feb;color:#fff}
 #tools{display:flex;gap:4px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
 @media(max-width:1100px){#grid{grid-template-columns:1fr}.coin-panel{height:280px}}
 </style></head><body>
-<div id="top"><b id="sym">-</b><span id="price">-</span><span id="chg" class="m"></span>
+<div id="top"><button id="menu-toggle" title="Collapse or expand sidebar">☰</button><b id="sym">-</b><span id="price">-</span><span id="chg" class="m"></span>
 <span class="b">PAPER</span><span id="lock" class="b"></span><span id="status" class="m"></span></div>
-<div id="grid">
+<div id="app-shell"><aside id="sidebar"><div id="side-inner"><div class="side-brand">TRADING TERMINAL</div><nav class="side-nav" aria-label="Main navigation"><button class="active" data-section="home"><span class="nav-icon">⌂</span>Home</button><button data-section="calendar"><span class="nav-icon">▦</span>Calendar</button><button data-section="journal"><span class="nav-icon">▤</span>Journal</button><button data-section="finance"><span class="nav-icon">◈</span>Finance</button><button data-section="review"><span class="nav-icon">◷</span>Review</button><button data-section="settings"><span class="nav-icon">⚙</span>Settings</button></nav><div class="side-foot">PAPER TRADING · READ ONLY</div></div></aside><main id="workspace"><div id="grid">
 <div>
  <div class="card"><div id="tools"><span id="tfs"></span>
   <button id="zo">-</button><button id="zi">+</button><button id="lat">latest</button>
@@ -53,7 +53,7 @@ button.on{background:#1f6feb;border-color:#1f6feb;color:#fff}
  <button id="liqbtn">refresh now (1 credit)</button></div>
  <div class="card"><h4>Market context</h4><div id="ctx"></div><div id="news"></div></div>
 
-</div></div>
+</div><section id="section-placeholder"><h2 id="section-title"></h2><span class="section-tag" id="section-tag">WORKSPACE</span><div class="section-card"><p id="section-description"></p><p id="section-detail"></p></div></section></main></div>
 <script>
 var $=function(i){return document.getElementById(i)},S={coins:[]},sel={symbol:'ENAUSDT',tf:'1m'},vw={n:100,off:0},drag=null,mx=-1,my=-1,lastCw=0,built=false;
 var TF={'1m':6e4,'5m':3e5,'15m':9e5,'1h':36e5,'4h':144e5,'1d':864e5};function pd2(n){return n<10?'0'+n:''+n}
@@ -175,6 +175,26 @@ function render(){
  var tb=$('hist');tb.innerHTML='<tr><th>coin</th><th>side</th><th>entry</th><th>exit</th><th>PnL $</th><th>PnL %</th><th>why</th></tr>';
  (s.hist||[]).forEach(function(r){var tr=el('tr'),sg=r.pnl>=0?'+':'';[r.symbol.replace('USDT',''),r.side,f(r.entry),f(r.exit),sg+f(r.pnl,2),sg+f(r.pct,2)+'%',r.reason].forEach(function(v,i){tr.appendChild(el('td',i==4||i==5?(r.pnl>=0?'g':'r'):(i==1?(r.side=='long'?'g':'r'):''),v))});tb.appendChild(tr)});
  draw()}
+
+var sectionInfo={
+ home:['Home','LIVE PAPER TRADING DASHBOARD','Your market chart, watchlist, entry trigger, learning memory, order book and paper-trade history are available here.','This workspace uses public market data and paper trading only.'],
+ calendar:['Calendar','ECONOMIC & TRADING CALENDAR','Calendar workspace is ready for scheduled market events, trading sessions and reminders.','No calendar events or external calendar connection are configured yet.'],
+ journal:['Journal','TRADING JOURNAL','Journal workspace is ready for recording trade ideas, execution notes, screenshots and lessons learned.','No journal entries are created by this navigation update; your existing trade history remains unchanged.'],
+ finance:['Finance','PAPER ACCOUNT & FINANCE','Finance workspace is ready for paper balance, realised PnL, fees and performance summaries.','This section does not connect to an exchange account or move real funds.'],
+ review:['Review','PERFORMANCE REVIEW','Review workspace is ready for setup quality, win rate, expectancy, drawdown and period-by-period analysis.','No strategy rules or historical records are changed by this navigation update.'],
+ settings:['Settings','TERMINAL SETTINGS','Settings workspace is ready for display preferences, scanner options and application configuration.','Sensitive keys should remain in your local environment file, not in the browser or GitHub.']
+};
+function showSection(name){
+ var info=sectionInfo[name]||sectionInfo.home;
+ document.querySelectorAll('.side-nav button').forEach(function(b){b.className=b.getAttribute('data-section')===name?'active':''});
+ $('grid').style.display=name==='home'?'grid':'none';
+ $('section-placeholder').style.display=name==='home'?'none':'block';
+ $('section-title').textContent=info[0];$('section-tag').textContent=info[1];
+ $('section-description').textContent=info[2];$('section-detail').textContent=info[3];
+}
+document.querySelectorAll('.side-nav button').forEach(function(b){b.onclick=function(){showSection(b.getAttribute('data-section'))}});
+$('menu-toggle').onclick=function(){$('sidebar').classList.toggle('collapsed')};
+
 function poll(){var q=new XMLHttpRequest();q.open('GET','/api/state?symbol='+sel.symbol+'&tf='+sel.tf);
  q.onload=function(){try{S=JSON.parse(q.responseText);if(!S.coins)S.coins=[];render()}catch(e){$('status').textContent='waiting for data...'}};
  q.onerror=function(){$('status').textContent='server not reachable';$('status').className='r'};q.send()}
