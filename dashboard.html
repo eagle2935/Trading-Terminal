@@ -204,7 +204,7 @@ function wsKpi(label,value,cls){var x=wsEl('div','ws-kpi');x.appendChild(wsEl('s
 function wsBtn(label,fn,cls){var b=wsEl('button',cls||'',label);b.type='button';b.onclick=fn;return b}
 function wsMessage(t){$('ws-message').textContent=t||''}
 function loadWorkspace(){
- api('/api/workspace','GET').then(function(d){workspaceData=d;workspaceLoaded=true;renderWorkspace()}).catch(function(e){wsMessage('Could not load workspace: '+e.message)});
+ api('/api/workspace','GET').then(function(d){workspaceData=d;workspaceLoaded=true;renderWorkspace();var seconds=Number((d.settings||{}).refresh_seconds||1);if(window.pollTimer){clearInterval(window.pollTimer);window.pollTimer=setInterval(poll,seconds*1000)}}).catch(function(e){wsMessage('Could not load workspace: '+e.message)});
 }
 function showSection(name){
  activeSection=name;
