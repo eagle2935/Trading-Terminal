@@ -62,7 +62,9 @@ NEWS_CURRENCIES = ('USD',)
 # Coins and timeframes (edit freely; use Binance futures symbols)
 SYMBOLS = ['ENAUSDT', 'BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'XRPUSDT', 'BNBUSDT', 'DOGEUSDT', 'ADAUSDT',
            'AVAXUSDT', 'LINKUSDT', 'SUIUSDT', 'WLDUSDT', 'ARBUSDT', 'OPUSDT', 'NEARUSDT',
-           'SANDUSDT', 'CRVUSDT', 'JTOUSDT', 'SYNUSDT', 'ZAMAUSDT']
+           'SANDUSDT', 'CRVUSDT', 'JTOUSDT', 'SYNUSDT', 'ZAMAUSDT',
+           'POWERUSDT', 'ONDOUSDT', 'BANUSDT', 'LABUSDT', 'FARTCOINUSDT',
+           'PENGUUSDT', 'WIFUSDT', 'TAOUSDT']
 TIMEFRAMES = ['1m', '5m', '15m', '1h', '4h', '1d']
 MAX_POSITIONS = 3           # max paper trades open at the same time
 
