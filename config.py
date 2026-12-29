@@ -92,3 +92,5 @@ MIN_STOP_PCT = 0.15         # skip trades whose stop is tighter than this (fees 
 MAX_CHASE_R = 0.5           # skip if price already ran more than this fraction of the stop distance
 MAX_HOLD_MIN = 45           # close a paper trade (and stop watching a skipped one) after this long
 FEE_PCT = 0.05              # taker fee per side, charged on every paper trade
+PAPER_SPREAD_BPS = 2.0      # estimated full bid/ask spread in basis points; half charged per fill
+PAPER_SLIPPAGE_BPS = 1.0    # conservative adverse slippage per fill in basis points
