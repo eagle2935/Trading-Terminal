@@ -73,7 +73,16 @@ def marks(sym, limit=60):
     return out
 
 def daily_loss_hit():
-    return stats()['today'] <= -C.PAPER_BALANCE * C.MAX_DAILY_LOSS_PCT / 100
+    # Include realized PnL today plus the latest marked unrealized PnL on open paper positions.
+    realized = stats()['today']
+    floating = 0.0
+    for p in positions.values():
+        mark = p.get('last_mark', p['entry'])
+        d = 1 if p['side'] == 'long' else -1
+        gross = (mark - p['entry']) * p['qty'] * d
+        close_fee = (p['entry'] + mark) * p['qty'] * C.FEE_PCT / 100
+        floating += gross - close_fee
+    return realized + floating <= -C.PAPER_BALANCE * C.MAX_DAILY_LOSS_PCT / 100
 
 def _fill_price(mark, order_side):
     # Conservative paper fill: half-spread plus configured slippage on every side.
@@ -96,7 +105,7 @@ def open_trade(sym, setup, price, rsi_val, fng, sid=None):
     tp = entry + dist * C.MIN_RR if side == 'long' else entry - dist * C.MIN_RR
     p = {'side': side, 'entry': entry, 'entry_mark': price, 'stop': stop, 'stop0': stop, 'tp': tp, 'qty': qty,
          'r': dist, 'open_t': time.time(), 'rsi': rsi_val, 'fng': fng,
-         'sid': sid, 'mfe': 0.0, 'mae': 0.0, 'tf': setup.get('tf', '15m')}
+         'sid': sid, 'mfe': 0.0, 'mae': 0.0, 'last_mark': price, 'tf': setup.get('tf', '15m')}
     con = _db()
     try:
         con.execute('insert into open_positions(symbol,payload,updated_t) values(?,?,?)',
@@ -142,6 +151,7 @@ def tick(sym, price, last_closed):
     if not p:
         return
     long_ = p['side'] == 'long'
+    p['last_mark'] = price
     gr = (price - p['entry']) * (1 if long_ else -1) / p['r']
     p['mfe'], p['mae'] = max(p['mfe'], gr), min(p['mae'], gr)
     if (long_ and price <= p['stop']) or (not long_ and price >= p['stop']):
