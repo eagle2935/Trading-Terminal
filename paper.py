@@ -83,6 +83,8 @@ def _fill_price(mark, order_side):
     return mark * (1 + impact if order_side == 'buy' else 1 - impact)
 
 def open_trade(sym, setup, price, rsi_val, fng, sid=None):
+    if not C.PAPER_MODE:
+        raise RuntimeError('Safety lock: this terminal supports paper trading only.')
     side, stop = setup['side'], setup['stop']
     if sym in positions or price <= 0:
         return False
