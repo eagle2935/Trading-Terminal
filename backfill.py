@@ -53,14 +53,14 @@ def run(symbols=None, every=3):
                 if not outcome:
                     continue
                 vols = [x['v'] for x in cs[i - 20:i]]; price = c15[j]['c']
-                memory.add_history(sym, dict(
+                inserted = memory.add_history(sym, dict(
                     t=c['t'] / 1000, symbol=sym, side=trig['side'], entry=entry, stop=stop, tp=tp, dist=dist, status='history',
                     shadow=outcome, outcome=outcome, r=C.MIN_RR if outcome == 'win' else -1.0, tf=tf,
                     hour=datetime.fromtimestamp(c['t'] / 1000, timezone.utc).hour, rsi=r15[j],
                     macd_al=int((mh[j] > 0) == L), trend=int((price > e50[j]) == L) + int((price > e200[j]) == L),
                     vol_ratio=c['v'] / (sum(vols) / len(vols)) if sum(vols) else 1, dist_pct=dist / entry * 100,
                     strength=trig['strength'], wick=trig['wick']))
-                found += 1
+                found += int(bool(inserted))
         total += found
         print('%-10s %d past trigger candles learned' % (sym, found))
     print('Done. %d new setups added to memory (existing history preserved; duplicates skipped).' % total)
