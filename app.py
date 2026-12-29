@@ -3,7 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
-import config as C, data, paper, memory, backtest
+import config as C, data, paper, memory, backtest, workspace
 from indicators import ema, rsi, macd, sr_channels
 from pattern import check_trigger
 
@@ -219,6 +219,8 @@ class H(BaseHTTPRequestHandler):
             if sym in C.SYMBOLS: VIEW['symbol'] = sym
             if tf in C.TIMEFRAMES: VIEW['tf'] = tf
             body, ct = SNAP, 'application/json'
+        elif u.path == '/api/workspace':
+            body, ct = json.dumps(workspace.get_workspace(), default=str).encode(), 'application/json'
         elif u.path == '/api/backtest':
             try: res = json.load(open(backtest.OUT))
             except Exception: res = None
@@ -245,19 +247,35 @@ class H(BaseHTTPRequestHandler):
         self.end_headers(); self.wfile.write(body)
     def do_POST(self):
         origin = self.headers.get('Origin')
+        allowed = origin in (None, 'http://127.0.0.1:%d' % C.PORT, 'http://localhost:%d' % C.PORT)
         res = {'ok': False, 'error': 'not allowed'}
-        if urlparse(self.path).path == '/api/setkey' and origin in (None, 'http://127.0.0.1:%d' % C.PORT, 'http://localhost:%d' % C.PORT):
+        path = urlparse(self.path).path
+        if allowed:
             try:
-                key = json.loads(self.rfile.read(int(self.headers.get('Content-Length', 0)) or 0)).get('key', '').strip().strip('"\'')
-                if re.fullmatch(r'[A-Za-z0-9-]{20,80}', key):
-                    C.save_env('CMC_API_KEY', key); C.CMC_API_KEY = key; K['liq_now'] = True
+                payload = json.loads(self.rfile.read(min(int(self.headers.get('Content-Length', 0) or 0), 20000)) or b'{}')
+                if path == '/api/setkey':
+                    key = str(payload.get('key', '')).strip().strip('"\'')
+                    if re.fullmatch(r'[A-Za-z0-9-]{20,80}', key):
+                        C.save_env('CMC_API_KEY', key); C.CMC_API_KEY = key; K['liq_now'] = True
+                        res = {'ok': True}
+                    else:
+                        res = {'ok': False, 'error': 'that does not look like a key (letters, numbers, dashes only)'}
+                elif path == '/api/workspace/item':
+                    item_id = workspace.save_item(payload.get('kind'), payload.get('title'), payload.get('body', ''), payload.get('event_at'), payload.get('id'))
+                    res = {'ok': True, 'id': item_id}
+                elif path == '/api/workspace/delete':
+                    workspace.delete_item(payload.get('kind'), payload.get('id'))
                     res = {'ok': True}
+                elif path == '/api/workspace/settings':
+                    res = {'ok': True, 'settings': workspace.save_settings(payload.get('settings', {}))}
                 else:
-                    res = {'ok': False, 'error': 'that does not look like a key (letters, numbers, dashes only)'}
+                    res = {'ok': False, 'error': 'unknown endpoint'}
+            except (ValueError, TypeError) as e:
+                res = {'ok': False, 'error': str(e)}
             except Exception:
-                res = {'ok': False, 'error': 'bad request'}
+                res = {'ok': False, 'error': 'request failed'}
         body = json.dumps(res).encode()
-        self.send_response(200); self.send_header('Content-Type', 'application/json'); self.end_headers(); self.wfile.write(body)
+        self.send_response(200); self.send_header('Content-Type', 'application/json'); self.send_header('Cache-Control', 'no-store'); self.end_headers(); self.wfile.write(body)
     def log_message(self, *a): pass
 
 def main():
