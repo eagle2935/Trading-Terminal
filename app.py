@@ -10,7 +10,7 @@ from pattern import check_trigger
 HERE = os.path.dirname(os.path.abspath(__file__))
 S = {'mode': 'PAPER', 'errors': {}, 'tfs': C.TIMEFRAMES}
 # scan = 15m levels per coin | small = last closed 1m/5m candle | seen = last trigger candle checked | last = last trigger per coin
-K = {'scan': {}, 'prices': {}, 'chg': {}, 'i': 0, 'small': {}, 'seen': {}, 'last': {}}
+K = {'scan': {}, 'prices': {}, 'prices_t': 0, 'chg': {}, 'i': 0, 'small': {}, 'seen': {}, 'last': {}}
 VIEW = {'symbol': C.SYMBOLS[0], 'tf': '1m'}
 SNAP = b'{}'
 POOL = ThreadPoolExecutor(8)
@@ -100,6 +100,9 @@ def run_trigger(tf):
         try: return sym, data.get_candles(tf, 25, sym)
         except Exception as e: S['errors']['trigger'] = '%s %s' % (sym, str(e)[:60]); return sym, None
     pr, fng = K['prices'], (S.get('ctx') or {}).get('fng')
+    if time.time() - K.get('prices_t', 0) > 10:
+        S['errors']['prices'] = 'Price feed stale; new entries paused.'
+        return
     for sym, cs in POOL.map(fetch, C.SYMBOLS):
         if not cs or len(cs) < 5:
             continue
@@ -139,7 +142,9 @@ def step_liq():
             S['errors']['liq'] = str(e)[:90]
 
 def do_mem(): S['mem'], S['skips'] = memory.summary(), memory.recent(10)
-def do_prices(): K['prices'] = data.get_prices()
+def do_prices():
+    K['prices'] = data.get_prices()
+    K['prices_t'] = time.time()
 def do_24h(): K['chg'] = data.get_24h()
 def do_ctx(): S['ctx'] = data.get_context()
 def do_cstats(): S['cstats'] = data.get_coin_stats([s[:-4] for s in C.SYMBOLS])
@@ -158,6 +163,12 @@ def decide():
     pr = K['prices']
     if not pr:
         return
+    age = time.time() - K.get('prices_t', 0)
+    if age > 10:
+        S['errors']['prices'] = 'Price feed stale (%.1fs); trade management and new entries paused.' % age
+        return
+    S['feed_age_s'] = round(age, 1)
+    S['errors'].pop('prices', None)
     for sym in list(paper.positions):
         if pr.get(sym):
             paper.tick(sym, pr[sym], K['small'].get((sym, paper.positions[sym].get('tf', '15m'))))
@@ -249,6 +260,8 @@ class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 
 def main():
+    if not C.PAPER_MODE:
+        raise RuntimeError('Safety lock: this terminal supports paper trading only.')
     try:   # drop coins that are not trading on Binance futures
         ok = data.get_trading_symbols()
         S['missing'] = [s for s in C.SYMBOLS if s not in ok]
