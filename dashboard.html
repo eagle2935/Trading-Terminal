@@ -36,6 +36,9 @@ button.on{background:#1f6feb;border-color:#1f6feb;color:#fff}
  <div class="card"><h4>Paper trade history (all coins)</h4><div id="stats" class="m"></div><table id="hist"></table></div>
 </div>
 <div>
+
+ <div class="card"><h4>Order book</h4><div id="book"></div></div>
+ <div class="card"><h4>Live trades</h4><div id="tape"></div></div>
  <div class="card"><h4>Entry trigger (1m / 5m at 15m levels)</h4><div id="setup"></div><div id="note" class="y"></div></div>
  <div class="card"><h4>Memory (learning)</h4><div id="mem"></div><div id="skips"></div></div>
  <div class="card"><h4>Open paper positions</h4><div id="pos"></div></div>
@@ -44,8 +47,7 @@ button.on{background:#1f6feb;border-color:#1f6feb;color:#fff}
  <div class="card"><h4>Liquidations (CoinMarketCap)</h4><div id="liq"></div><div id="keybox" style="display:none;margin-top:6px"><input id="keyin" type="password" placeholder="paste your CMC key here" style="width:68%;background:#0d1117;color:#c9d1d9;border:1px solid #30363d;border-radius:4px;padding:3px"> <button id="keybtn">save</button><div id="keymsg" class="m"></div></div>
  <button id="liqbtn">refresh now (1 credit)</button></div>
  <div class="card"><h4>Market context</h4><div id="ctx"></div><div id="news"></div></div>
- <div class="card"><h4>Order book</h4><div id="book"></div></div>
- <div class="card"><h4>Live trades</h4><div id="tape"></div></div>
+
 </div></div>
 <script>
 var $=function(i){return document.getElementById(i)},S={coins:[]},sel={symbol:'ENAUSDT',tf:'1m'},vw={n:100,off:0},drag=null,mx=-1,my=-1,lastCw=0,built=false;
