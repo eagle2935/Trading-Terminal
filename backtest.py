@@ -14,7 +14,7 @@ MINS = {'1m': 1, '5m': 5}
 PROGRESS = {'running': False, 'msg': '', 'pct': 0}
 
 def defaults():
-    return dict(days=7, rr=C.MIN_RR, min_stop_pct=C.MIN_STOP_PCT, fee_pct=C.FEE_PCT, hold_min=C.MAX_HOLD_MIN,
+    return dict(days=7, rr=C.MIN_RR, min_stop_pct=C.MIN_STOP_PCT, fee_pct=C.FEE_PCT, spread_bps=C.PAPER_SPREAD_BPS, slippage_bps=C.PAPER_SLIPPAGE_BPS, hold_min=C.MAX_HOLD_MIN,
                 stop_buf_pct=C.STOP_BUFFER_PCT, trail=True, every=4, size=C.TRADE_SIZE_USD, max_chase=C.MAX_CHASE_R,
                 tfs=list(C.TRIGGER_TFS), max_pos=C.MAX_POSITIONS)
 
@@ -44,7 +44,9 @@ def sim_coin(sym, p, c15, small):
             if not trig:
                 continue
             L = trig['side'] == 'long'; d = 1 if L else -1
-            entry = cs[i + 1]['o']                                                 # enter on the next candle's open
+            entry_mark = cs[i + 1]['o']                                             # enter on the next candle's open
+            entry_impact = (max(0.0, p['spread_bps']) / 2 + max(0.0, p['slippage_bps'])) / 10000
+            entry = entry_mark * (1 + entry_impact if L else 1 - entry_impact)
             stop0 = c['l'] - c['c'] * p['stop_buf_pct'] / 100 if L else c['h'] + c['c'] * p['stop_buf_pct'] / 100
             dist = abs(entry - stop0)
             if dist <= 0 or (L and entry <= stop0) or (not L and entry >= stop0) or dist / entry * 100 < p['min_stop_pct'] \
@@ -64,12 +66,15 @@ def sim_coin(sym, p, c15, small):
                         stop = new
             if exit_p is None:
                 k, exit_p = last, cs[last]['c']
+            exit_mark = exit_p
+            exit_impact = (max(0.0, p['spread_bps']) / 2 + max(0.0, p['slippage_bps'])) / 10000
+            exit_p = exit_mark * (1 - exit_impact if L else 1 + exit_impact)
             qty = p['size'] / entry
             fee = (entry + exit_p) * qty * p['fee_pct'] / 100
             pnl = (exit_p - entry) * qty * d - fee
             busy = k
             trades.append({'sym': sym, 'tf': tf, 'side': trig['side'], 't0': cs[i + 1]['t'], 't1': cs[k]['t'] + mins * 60000,
-                           'entry': entry, 'exit': exit_p, 'pnl': pnl, 'fee': fee, 'r': (exit_p - entry) * d / dist, 'reason': reason,
+                           'entry': entry, 'entry_mark': entry_mark, 'exit': exit_p, 'exit_mark': exit_mark, 'pnl': pnl, 'fee': fee, 'r': (exit_p - entry) * d / dist, 'reason': reason,
                            'hour': datetime.fromtimestamp(c['t'] / 1000, timezone.utc).hour})
     return trades
 
