@@ -54,10 +54,11 @@ def do_scan():
     # 15m context, one coin per call: the support/resistance channels and the confirmation numbers
     sym = C.SYMBOLS[K['i'] % len(C.SYMBOLS)]; K['i'] += 1
     cs = data.get_candles('15m', 499, sym)
-    closes = [c['c'] for c in cs]
-    K['scan'][sym] = {'chs': sr_channels(cs, C.PIVOT_PERIOD, C.CHANNEL_W_PCT, C.MIN_STRENGTH, C.MAX_SR, C.LOOKBACK),
-                      'rsi': rsi(closes)[-1], 'e50': ema(closes, 50)[-2], 'e200': ema(closes, 200)[-2],
-                      'mh': macd(closes)[2][-2], 'closed': cs[-2], 't': time.time()}
+    closed = cs[:-1]                         # exclude the still-forming 15m candle
+    closes = [c['c'] for c in closed]
+    K['scan'][sym] = {'chs': sr_channels(closed, C.PIVOT_PERIOD, C.CHANNEL_W_PCT, C.MIN_STRENGTH, C.MAX_SR, C.LOOKBACK),
+                      'rsi': rsi(closes)[-1], 'e50': ema(closes, 50)[-1], 'e200': ema(closes, 200)[-1],
+                      'mh': macd(closes)[2][-1], 'closed': closed[-1], 't': time.time()}
 
 def handle_trigger(sym, tf, trig, cs, sc, price, fng):
     side, stop, L = trig['side'], trig['stop'], trig['side'] == 'long'
