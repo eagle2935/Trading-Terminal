@@ -13,7 +13,9 @@
 #coin-list-scroll thead th{position:sticky;top:0;background:#161b22;z-index:1}
 .card h4{margin:0 0 6px;color:#8b949e;font-size:11px;text-transform:uppercase}
 canvas{width:100%;height:440px;display:block;cursor:grab}canvas:active{cursor:grabbing}
-.row{display:flex;justify-content:space-between;padding:1px 0;position:relative}
+.row{display:flex;justify-content:space-between;gap:6px;padding:2px 0;position:relative;min-width:0}
+#grid>div{min-width:0}#grid>div:last-child .card{min-width:0;overflow-wrap:anywhere}
+.row span:last-child{text-align:right;max-width:62%;overflow-wrap:anywhere}
 .bar{position:absolute;top:0;bottom:0;right:0;opacity:.25}.row span{position:relative}
 table{width:100%;border-collapse:collapse}td,th{padding:2px 4px;text-align:right;font-size:12px}th{color:#8b949e}td:first-child,th:first-child{text-align:left}
 #coins tr{cursor:pointer}#coins tr:hover{background:#21262d}#coins tr.sel{background:#1f3a5f}
@@ -40,10 +42,10 @@ button.on{background:#1f6feb;border-color:#1f6feb;color:#fff}
 </div>
 <div>
  <div class="card coin-panel"><h4>Coins (click) · setup = L/S</h4><div id="coin-list-scroll"><table id="coins"></table></div></div>
- <div class="card"><h4>Order book</h4><div id="book"></div></div>
- <div class="card"><h4>Live trades</h4><div id="tape"></div></div>
  <div class="card"><h4>Entry trigger (1m / 5m at 15m levels)</h4><div id="setup"></div><div id="note" class="y"></div></div>
  <div class="card"><h4>Memory (learning)</h4><div id="mem"></div><div id="skips"></div></div>
+ <div class="card"><h4>Order book</h4><div id="book"></div></div>
+ <div class="card"><h4>Live trades</h4><div id="tape"></div></div>
  <div class="card"><h4>Open paper positions</h4><div id="pos"></div></div>
  <div class="card"><h4>Indicators</h4><div id="ind"></div></div>
  <div class="card"><h4>Coin data</h4><div id="cdata"></div></div>
