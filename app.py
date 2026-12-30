@@ -264,7 +264,22 @@ class H(BaseHTTPRequestHandler):
         if allowed:
             try:
                 payload = json.loads(self.rfile.read(min(int(self.headers.get('Content-Length', 0) or 0), 20000)) or b'{}')
-                if path == '/api/setkey':
+                if path == '/api/backtest/delete':
+                    if backtest.PROGRESS.get('running'):
+                        res = {'ok': False, 'error': 'backtest is running; wait until it finishes'}
+                    else:
+                        deleted_result = False
+                        cache_deleted = 0
+                        if os.path.isfile(backtest.OUT):
+                            os.remove(backtest.OUT); deleted_result = True
+                        if os.path.isdir(backtest.CACHE):
+                            for name in os.listdir(backtest.CACHE):
+                                if re.fullmatch(r'[A-Z0-9]+_(?:1m|5m|15m)_\d+_\d+\.json', name):
+                                    target = os.path.join(backtest.CACHE, name)
+                                    if os.path.isfile(target):
+                                        os.remove(target); cache_deleted += 1
+                        res = {'ok': True, 'result_deleted': deleted_result, 'cache_files_deleted': cache_deleted}
+                elif path == '/api/setkey':
                     key = str(payload.get('key', '')).strip().strip('"\'')
                     if re.fullmatch(r'[A-Za-z0-9-]{20,80}', key):
                         C.save_env('CMC_API_KEY', key); C.CMC_API_KEY = key; K['liq_now'] = True
