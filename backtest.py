@@ -129,7 +129,7 @@ def run(p=None, symbols=None):
                'summary': s, 'verdict': verdict, 'by_coin': group(tr, lambda t: t['sym'].replace('USDT', '')),
                'by_tf': group(tr, lambda t: t['tf']), 'by_side': group(tr, lambda t: t['side']),
                'by_hour': sorted(group(tr, lambda t: '%02d-%02d UTC' % (t['hour'] // 4 * 4, t['hour'] // 4 * 4 + 4)), key=lambda x: x['k']),
-               'by_reason': group(tr, lambda t: t['reason']), 'trades': tr[-40:]}
+               'by_reason': group(tr, lambda t: t['reason']), 'trades': tr}
         json.dump(res, open(OUT, 'w'))
         PROGRESS.update(msg='done', pct=100)
         return res
