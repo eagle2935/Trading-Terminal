@@ -368,29 +368,62 @@ function renderFinance(root){
  open.appendChild(ol);root.appendChild(open);
 }
 function renderReview(root){
- var trades=(workspaceData.trades||[]).slice().sort(function(a,b){return a.close_t-b.close_t}),n=trades.length,w=trades.filter(function(t){return t.pnl>0}).length,l=trades.filter(function(t){return t.pnl<0}).length;
- var wins=trades.filter(function(t){return t.pnl>0}).reduce(function(a,t){return a+t.pnl},0),losses=-trades.filter(function(t){return t.pnl<0}).reduce(function(a,t){return a+t.pnl},0),net=wins-losses,eq=0,peak=0,maxdd=0;
- trades.forEach(function(t){eq+=t.pnl;peak=Math.max(peak,eq);maxdd=Math.max(maxdd,peak-eq)});
- var grid=wsEl('div','ws-kpis');
- [['Closed trades',n],['Win rate',n?(w/n*100).toFixed(1)+'%':'-'],['Net PnL',money(net)],['Expectancy',n?money(net/n):'-'],['Profit factor',losses?(wins/losses).toFixed(2):wins?'∞':'-'],['Max drawdown',money(maxdd)],['Wins / losses',w+' / '+l],['Average win',w?money(wins/w):'-']].forEach(function(k){grid.appendChild(wsKpi(k[0],String(k[1]),k[0]==='Net PnL'&&net<0?'r':''))});
- root.appendChild(grid);
- var groups={},sides={long:{n:0,pnl:0,w:0},short:{n:0,pnl:0,w:0}};
- trades.forEach(function(t){var g=groups[t.symbol]||(groups[t.symbol]={n:0,pnl:0,w:0});g.n++;g.pnl+=t.pnl;if(t.pnl>0)g.w++;var sd=sides[t.side]||(sides[t.side]={n:0,pnl:0,w:0});sd.n++;sd.pnl+=t.pnl;if(t.pnl>0)sd.w++});
- var a=wsCard('Performance by coin'),b=wsCard('Performance by side');
- function groupTable(card,obj){var table=wsEl('table');table.innerHTML='<tr><th>Group</th><th>Trades</th><th>Win %</th><th>Net PnL</th></tr>';Object.keys(obj).sort().forEach(function(k){var g=obj[k],tr=wsEl('tr');[k,g.n,(g.w/g.n*100).toFixed(1)+'%',money(g.pnl)].forEach(function(v,i){tr.appendChild(wsEl('td',i===3?(g.pnl>=0?'g':'r'):'' ,v))});table.appendChild(tr)});card.appendChild(table)}
- groupTable(a,groups);groupTable(b,sides);var wrap=wsEl('div','ws-grid');wrap.appendChild(a);wrap.appendChild(b);root.appendChild(wrap);
- var note=wsCard('Review notes');note.appendChild(wsEl('p','m','Metrics are calculated from all closed paper trades currently stored in trades.db. Drawdown uses the chronological realised-equity curve starting at zero; fees are already included in stored PnL. No strategy is automatically changed or promoted from these results.'));root.appendChild(note);
+ var all=(workspaceData.trades||[]).filter(function(t){return Number.isFinite(Number(t.close_t))&&Number.isFinite(Number(t.pnl))}).slice().sort(function(a,b){return a.close_t-b.close_t});
+ var controls=wsCard('Filter closed paper trades');
+ var form=wsEl('div','ws-form');
+ form.innerHTML='<label>Period<select id="rv-period"><option value="all">All history</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option></select></label><label>Coin<select id="rv-coin"><option value="all">All coins</option></select></label><label>Direction<select id="rv-side"><option value="all">Both directions</option><option value="long">Long</option><option value="short">Short</option></select></label><label>Outcome<select id="rv-outcome"><option value="all">All outcomes</option><option value="win">Winning trades</option><option value="loss">Losing trades</option><option value="breakeven">Breakeven</option></select></label>';
+ var coinSelect=form.querySelector('#rv-coin');
+ Array.from(new Set(all.map(function(t){return String(t.symbol||'Unknown')}))).sort().forEach(function(sym){var o=document.createElement('option');o.value=sym;o.textContent=sym;coinSelect.appendChild(o)});
+ controls.appendChild(form);
+ var actions=wsEl('div','ws-actions');
+ actions.appendChild(wsBtn('Export filtered CSV',function(){
+  var rows=filtered(),cols=['id','symbol','side','entry','exit','qty','pnl','reason','open_t','close_t'];
+  function cell(v){var s=String(v==null?'':v);return '"'+s.replace(/"/g,'""')+'"'}
+  var csv=[cols.join(',')].concat(rows.map(function(t){return cols.map(function(k){return cell(t[k])}).join(',')})).join('\r\n');
+  var blob=new Blob([csv],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='trading-review.csv';a.click();setTimeout(function(){URL.revokeObjectURL(url)},1000);
+ },'on'));
+ controls.appendChild(actions);root.appendChild(controls);
+ var results=wsEl('div','');root.appendChild(results);
+ function filtered(){
+  var period=form.querySelector('#rv-period').value,coin=form.querySelector('#rv-coin').value,side=form.querySelector('#rv-side').value,outcome=form.querySelector('#rv-outcome').value,cut=period==='all'?0:Date.now()/1000-Number(period)*86400;
+  return all.filter(function(t){if(cut&&Number(t.close_t)<cut)return false;if(coin!=='all'&&String(t.symbol||'Unknown')!==coin)return false;if(side!=='all'&&String(t.side||'').toLowerCase()!==side)return false;if(outcome==='win'&&!(t.pnl>0))return false;if(outcome==='loss'&&!(t.pnl<0))return false;if(outcome==='breakeven'&&Number(t.pnl)!==0)return false;return true});
+ }
+ function paint(){
+  results.innerHTML='';var trades=filtered(),n=trades.length,w=trades.filter(function(t){return t.pnl>0}).length,l=trades.filter(function(t){return t.pnl<0}).length;
+  var wins=trades.filter(function(t){return t.pnl>0}).reduce(function(a,t){return a+Number(t.pnl)},0),losses=-trades.filter(function(t){return t.pnl<0}).reduce(function(a,t){return a+Number(t.pnl)},0),net=wins-losses,eq=0,peak=0,maxdd=0,curve=[];
+  trades.forEach(function(t){eq+=Number(t.pnl);peak=Math.max(peak,eq);maxdd=Math.max(maxdd,peak-eq);curve.push([Number(t.close_t),eq])});
+  var grid=wsEl('div','ws-kpis');
+  [['Closed trades',n],['Win rate',n?(w/n*100).toFixed(1)+'%':'-'],['Net PnL',money(net)],['Expectancy',n?money(net/n):'-'],['Profit factor',losses?(wins/losses).toFixed(2):wins?'∞':'-'],['Max drawdown',money(maxdd)],['Wins / losses',w+' / '+l],['Average win',w?money(wins/w):'-'],['Average loss',l?money(-losses/l):'-']].forEach(function(k){grid.appendChild(wsKpi(k[0],String(k[1]),(k[0]==='Net PnL'&&net<0)||(k[0]==='Average loss'?'r':'')?'r':''))});
+  results.appendChild(grid);
+  var curveCard=wsCard('Realised equity curve');var canvas=wsEl('canvas','');canvas.style.width='100%';canvas.style.height='190px';canvas.style.display='block';curveCard.appendChild(canvas);
+  if(!curve.length)curveCard.appendChild(wsEl('p','m','No closed trades match these filters.'));
+  results.appendChild(curveCard);
+  if(curve.length){
+   var dpr=window.devicePixelRatio||1,W=Math.max(300,canvas.clientWidth),H=190;canvas.width=W*dpr;canvas.height=H*dpr;var ctx=canvas.getContext('2d');ctx.scale(dpr,dpr);var lo=Math.min(0,...curve.map(function(p){return p[1]})),hi=Math.max(0,...curve.map(function(p){return p[1]}));if(hi===lo)hi=lo+1;
+   ctx.strokeStyle='#30363d';ctx.beginPath();ctx.moveTo(36,H-18-(0-lo)/(hi-lo)*(H-34));ctx.lineTo(W-8,H-18-(0-lo)/(hi-lo)*(H-34));ctx.stroke();
+   ctx.fillStyle='#8b949e';ctx.font='11px sans-serif';ctx.fillText(money(hi),3,13);ctx.fillText(money(lo),3,H-5);
+   ctx.strokeStyle=eq>=0?'#3fb950':'#f85149';ctx.lineWidth=2;ctx.beginPath();curve.forEach(function(p,i){var x=36+(curve.length===1?0:i/(curve.length-1))*(W-48),y=H-18-(p[1]-lo)/(hi-lo)*(H-34);if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y)});ctx.stroke();
+  }
+  var groups={};trades.forEach(function(t){var k=String(t.symbol||'Unknown'),g=groups[k]||(groups[k]={n:0,pnl:0,w:0});g.n++;g.pnl+=Number(t.pnl);if(t.pnl>0)g.w++});
+  var byCoin=wsCard('Performance by coin'),table=wsEl('table');table.innerHTML='<tr><th>Coin</th><th>Trades</th><th>Win rate</th><th>Net PnL</th></tr>';
+  Object.keys(groups).sort().forEach(function(k){var g=groups[k],tr=wsEl('tr');[k,g.n,(g.w/g.n*100).toFixed(1)+'%',money(g.pnl)].forEach(function(v,i){tr.appendChild(wsEl('td',i===3?(g.pnl>=0?'g':'r'):'' ,String(v)))});table.appendChild(tr)});byCoin.appendChild(table);results.appendChild(byCoin);
+  var recent=wsCard('Filtered trade history'),hist=wsEl('table');hist.innerHTML='<tr><th>Closed</th><th>Coin</th><th>Side</th><th>Entry</th><th>Exit</th><th>PnL</th><th>Exit reason</th></tr>';
+  trades.slice().reverse().slice(0,100).forEach(function(t){var tr=wsEl('tr');[dateText(t.close_t),t.symbol||'-',String(t.side||'-').toUpperCase(),Number(t.entry||0).toFixed(6),Number(t.exit||0).toFixed(6),money(t.pnl),t.reason||'-'].forEach(function(v,i){tr.appendChild(wsEl('td',i===5?(t.pnl>=0?'g':'r'):'',String(v)))});hist.appendChild(tr)});
+  if(!trades.length)recent.appendChild(wsEl('p','m','No closed paper trades match the selected filters.'));else recent.appendChild(hist);results.appendChild(recent);
+ }
+ form.querySelectorAll('select').forEach(function(el){el.onchange=paint});paint();
+ var note=wsCard('How to read this review');note.appendChild(wsEl('p','m','This section analyses closed paper trades stored in trades.db. Fees are already included in recorded PnL. Maximum drawdown is calculated from the chronological realised-equity curve starting at zero. Filters affect the metrics, chart, coin breakdown, trade history and CSV export. Review does not alter strategy settings or place orders.'));root.appendChild(note);
 }
 function renderSettings(root){
  var s=workspaceData.settings||{},card=wsCard('Display & dashboard preferences'),form=wsEl('div','ws-form');
- form.innerHTML='<label>Timezone<select id="set-timezone"><option value="local">Device local time</option><option value="UTC">UTC</option><option value="Europe/Berlin">Europe/Berlin</option><option value="Asia/Karachi">Asia/Karachi</option><option value="America/New_York">America/New_York</option></select></label><label>Display currency<select id="set-currency"><option>USDT</option><option>USD</option></select></label><label>Date format<select id="set-date"><option value="local">Localised</option><option value="iso">ISO</option></select></label><label>Dashboard refresh interval<select id="set-refresh"><option value="1">1 second</option><option value="2">2 seconds</option><option value="3">3 seconds</option><option value="5">5 seconds</option><option value="10">10 seconds</option></select></label>';
+ form.innerHTML='<label>Timezone<select id="set-timezone"><option value="local">Device local time</option><option value="UTC">UTC</option><option value="Europe/Berlin">Europe/Berlin</option><option value="Asia/Karachi">Asia/Karachi</option><option value="America/New_York">America/New_York</option></select></label><label>Display currency<select id="set-currency"><option>USDT</option><option>USD</option><option>EUR</option></select></label><label>Date format<select id="set-date"><option value="local">Localised</option><option value="iso">ISO</option></select></label><label>Dashboard refresh interval<select id="set-refresh"><option value="1">1 second</option><option value="2">2 seconds</option><option value="3">3 seconds</option><option value="5">5 seconds</option><option value="10">10 seconds</option></select></label>';
  form.querySelector('#set-timezone').value=s.timezone||'local';form.querySelector('#set-currency').value=s.currency||'USDT';form.querySelector('#set-date').value=s.date_format||'local';form.querySelector('#set-refresh').value=s.refresh_seconds||'1';
  form.appendChild(wsBtn('Save preferences',function(){
   var vals={timezone:$('set-timezone').value,currency:$('set-currency').value,date_format:$('set-date').value,refresh_seconds:$('set-refresh').value};
   api('/api/workspace/settings','POST',{settings:vals}).then(function(){workspaceData.settings=vals;wsMessage('Preferences saved.');renderWorkspace();if(window.pollTimer)clearInterval(window.pollTimer);window.pollTimer=setInterval(poll,Number(vals.refresh_seconds)*1000)}).catch(function(e){wsMessage(e.message)});
  },'on'));
  card.appendChild(form);root.appendChild(card);
- var safe=wsCard('Trading safety');safe.appendChild(wsEl('p','m','Paper mode only. Strategy rules, risk limits, exchange credentials and live order permissions are not editable here. API keys stay in your local .env file.'));safe.appendChild(wsEl('p','m','The server binds to 127.0.0.1. It has no user login; keep it local and do not expose this service to a network without adding authentication.'));safe.appendChild(wsEl('p','g','PAPER_MODE remains enabled · No real exchange orders'));root.appendChild(safe);
+ var safe=wsCard('Trading safety');safe.appendChild(wsEl('p','m','Paper mode only. Strategy rules and risk limits remain protected from accidental edits in this preferences panel. API keys stay in your local .env file and are never displayed here.'));safe.appendChild(wsEl('p','m','The server binds to 127.0.0.1. It has no user login; keep it local and do not expose this service to a network without adding authentication.'));safe.appendChild(wsEl('p','g','PAPER_MODE remains enabled · No real exchange orders'));root.appendChild(safe);
 }
 document.querySelectorAll('.side-nav button').forEach(function(b){b.onclick=function(){showSection(b.getAttribute('data-section'))}});
 $('menu-toggle').onclick=function(){$('sidebar').classList.toggle('collapsed')};
