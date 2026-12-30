@@ -274,7 +274,7 @@ class H(BaseHTTPRequestHandler):
                             os.remove(backtest.OUT); deleted_result = True
                         if os.path.isdir(backtest.CACHE):
                             for name in os.listdir(backtest.CACHE):
-                                if re.fullmatch(r'[A-Z0-9]+_(?:1m|5m|15m)_\\d+_\\d+\\.json', name):
+                                if re.fullmatch(r'[A-Z0-9]+_(?:1m|5m|15m)_\d+_\d+\.json', name):
                                     target = os.path.join(backtest.CACHE, name)
                                     if os.path.isfile(target):
                                         os.remove(target); cache_deleted += 1
