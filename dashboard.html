@@ -433,6 +433,7 @@ function renderBT(){
  sm.appendChild(el('div',s.net>=0?'g':'r',r.verdict||'Backtest completed.'));
  var kpis=wsEl('div','ws-kpis');
  [['Total trades',s.n],['Wins / losses',(s.wins||0)+' / '+((s.n||0)-(s.wins||0))],['Win rate',f(s.rate,1)+'%'],['Net PnL after fees','
+setInterval(btPoll,3000);
 poll();loadWorkspace();window.pollTimer=setInterval(poll,1500);setInterval(draw,1000);window.onresize=draw;
 </script></body></html>
 +f(s.net,2)],['Total fees','
