@@ -261,22 +261,68 @@ function renderCalendar(root){
  render();refreshEconomic();window.calendarLiveTimer=setInterval(refreshEconomic,60000);
 }
 function renderJournal(root){
- var wrap=wsEl('div','ws-grid'),form=wsCard('New journal entry'),list=wsCard('Saved entries');
+ var trades=workspaceData.trades||[],entries=workspaceData.journal||[];
+ var wrap=wsEl('div','ws-grid'),form=wsCard('Trade journal entry'),list=wsCard('Journal history');
  var box=wsEl('div','ws-form');
- box.innerHTML='<input id="jr-title" maxlength="160" placeholder="Title (coin / setup)"><textarea id="jr-body" placeholder="Trade thesis, entry/exit reasoning, emotions, mistakes and lessons..."></textarea>';
- box.appendChild(wsBtn('Save journal entry',function(){
-  var title=$('jr-title').value.trim(),body=$('jr-body').value;
-  if(!title||!body.trim()){wsMessage('Add a title and journal notes.');return}
-  api('/api/workspace/item','POST',{kind:'journal',title:title,body:body}).then(function(){wsMessage('Journal entry saved.');loadWorkspace()}).catch(function(e){wsMessage(e.message)});
- },'on'));form.appendChild(box);
+ box.innerHTML='<label>Entry title<input id="jr-title" maxlength="160" placeholder="e.g. BTCUSDT — support retest long"></label>'+
+  '<label>Link a closed paper trade (optional)<select id="jr-trade"><option value="">Manual / unlinked entry</option></select></label>'+
+  '<label>Setup / strategy<textarea id="jr-setup" maxlength="500" placeholder="Market structure, level, trigger, timeframe and confluence"></textarea></label>'+
+  '<div class="ws-grid"><label>Direction<select id="jr-side"><option value="">Not specified</option><option value="Long">Long</option><option value="Short">Short</option></select></label>'+
+  '<label>Entry price<input id="jr-entry" type="number" min="0" step="any" placeholder="Entry price"></label>'+
+  '<label>Exit price<input id="jr-exit" type="number" min="0" step="any" placeholder="Exit price"></label>'+
+  '<label>Emotional state<input id="jr-emotions" maxlength="500" placeholder="Calm, FOMO, hesitation…"></label></div>'+
+  '<label>Trade notes / thesis<textarea id="jr-body" maxlength="10000" placeholder="Why did you take or skip this trade? What did you observe?"></textarea></label>'+
+  '<label>Mistakes / rule violations<textarea id="jr-mistakes" maxlength="3000" placeholder="What went wrong? Any rule broken?"></textarea></label>'+
+  '<label>Lesson learned<textarea id="jr-lesson" maxlength="3000" placeholder="What will you repeat or change next time?"></textarea></label>'+
+  '<label>Tags<input id="jr-tags" maxlength="300" placeholder="breakout, trend, patience (comma separated)"></label>';
+ var editing=null;
+ var tradeSelect=box.querySelector('#jr-trade');
+ trades.forEach(function(t){var o=wsEl('option','','#'+t.id+' · '+t.symbol+' · '+String(t.side||'').toUpperCase()+' · '+money(t.pnl));o.value=t.id;tradeSelect.appendChild(o)});
+ function val(id){return box.querySelector('#'+id).value}
+ function set(id,v){box.querySelector('#'+id).value=v==null?'':v}
+ function clearForm(){editing=null;set('jr-title','');set('jr-trade','');set('jr-setup','');set('jr-side','');set('jr-entry','');set('jr-exit','');set('jr-emotions','');set('jr-body','');set('jr-mistakes','');set('jr-lesson','');set('jr-tags','');save.textContent='Save journal entry';cancel.style.display='none'}
+ function fillTrade(){
+  var t=trades.filter(function(x){return String(x.id)===val('jr-trade')})[0];if(!t)return;
+  set('jr-side',t.side==='long'?'Long':t.side==='short'?'Short':'');
+  set('jr-entry',t.entry);set('jr-exit',t.exit);
+  if(!val('jr-title'))set('jr-title',t.symbol+' · '+String(t.side||'').toUpperCase()+' trade');
+ }
+ tradeSelect.onchange=fillTrade;
+ var save=wsBtn('Save journal entry',function(){
+  var title=val('jr-title').trim(),body=val('jr-body').trim();
+  if(!title){wsMessage('Enter a title for this journal entry.');return}
+  if(!body&&!val('jr-setup')&&!val('jr-lesson')&&!val('jr-mistakes')){wsMessage('Add trade notes, a setup, a mistake or a lesson.');return}
+  var journal={trade_id:val('jr-trade'),setup:val('jr-setup'),side:val('jr-side'),entry_price:val('jr-entry'),exit_price:val('jr-exit'),emotions:val('jr-emotions'),mistakes:val('jr-mistakes'),lesson:val('jr-lesson'),tags:val('jr-tags')};
+  api('/api/workspace/item','POST',{kind:'journal',id:editing&&editing.id,title:title,body:val('jr-body'),journal:journal})
+   .then(function(){wsMessage(editing?'Journal entry updated.':'Journal entry saved.');loadWorkspace()})
+   .catch(function(e){wsMessage(e.message)});
+ },'on');
+ var cancel=wsBtn('Cancel edit',clearForm);cancel.style.display='none';box.appendChild(save);box.appendChild(cancel);form.appendChild(box);
+ var search=wsEl('input');search.placeholder='Search journal entries…';search.style.cssText='width:100%;margin:10px 0;background:#0d1117;color:#c9d1d9;border:1px solid #30363d;border-radius:5px;padding:9px;font:inherit';
  var items=wsEl('div','ws-list');
- (workspaceData.journal||[]).forEach(function(j){
-  var it=wsEl('div','ws-item'),h=wsEl('div','ws-item-head');h.appendChild(wsEl('strong','',j.title));h.appendChild(wsEl('span','m',dateText(j.updated_at)));it.appendChild(h);it.appendChild(wsEl('p','',j.body));
-  var actions=wsEl('div','ws-actions');actions.appendChild(wsBtn('Edit',function(){var title=prompt('Journal title',j.title);if(title===null)return;var body=prompt('Journal notes',j.body);if(body===null)return;api('/api/workspace/item','POST',{kind:'journal',id:j.id,title:title,body:body}).then(loadWorkspace).catch(function(e){wsMessage(e.message)})}));
-  actions.appendChild(wsBtn('Delete',function(){if(confirm('Delete this journal entry?'))api('/api/workspace/delete','POST',{kind:'journal',id:j.id}).then(loadWorkspace).catch(function(e){wsMessage(e.message)})}));it.appendChild(actions);items.appendChild(it);
- });
- if(!items.children.length)items.appendChild(wsEl('p','m','Your journal is empty. Add your first trade note.'));
- list.appendChild(items);wrap.appendChild(form);wrap.appendChild(list);root.appendChild(wrap);
+ function editEntry(j){
+  editing=j;set('jr-title',j.title);set('jr-trade',j.trade_id||'');set('jr-setup',j.setup);set('jr-side',j.side);set('jr-entry',j.entry_price);set('jr-exit',j.exit_price);set('jr-emotions',j.emotions);set('jr-body',j.body);set('jr-mistakes',j.mistakes);set('jr-lesson',j.lesson);set('jr-tags',j.tags);save.textContent='Update journal entry';cancel.style.display='inline-block';form.scrollIntoView({behavior:'smooth',block:'start'});
+ }
+ function drawList(){
+  items.innerHTML='';var q=search.value.trim().toLowerCase();
+  entries.filter(function(j){return !q||[j.title,j.body,j.setup,j.side,j.emotions,j.mistakes,j.lesson,j.tags].join(' ').toLowerCase().indexOf(q)>=0}).forEach(function(j){
+   var it=wsEl('div','ws-item'),head=wsEl('div','ws-item-head');head.appendChild(wsEl('strong','',j.title));head.appendChild(wsEl('span','m',dateText(j.updated_at)));it.appendChild(head);
+   var meta=[];if(j.trade_id)meta.push('Paper trade #'+j.trade_id);if(j.side)meta.push(j.side);if(j.entry_price)meta.push('Entry '+f(j.entry_price));if(j.exit_price)meta.push('Exit '+f(j.exit_price));if(j.tags)meta.push(j.tags);
+   if(meta.length)it.appendChild(wsEl('div','m',meta.join(' · ')));
+   if(j.setup)it.appendChild(wsEl('p','', 'SETUP · '+j.setup));
+   if(j.body)it.appendChild(wsEl('p','',j.body));
+   if(j.emotions)it.appendChild(wsEl('p','', 'EMOTIONS · '+j.emotions));
+   if(j.mistakes)it.appendChild(wsEl('p','r','MISTAKES · '+j.mistakes));
+   if(j.lesson)it.appendChild(wsEl('p','g','LESSON · '+j.lesson));
+   var actions=wsEl('div','ws-actions');actions.appendChild(wsBtn('Edit',function(){editEntry(j)}));
+   actions.appendChild(wsBtn('Delete',function(){if(confirm('Delete this journal entry?'))api('/api/workspace/delete','POST',{kind:'journal',id:j.id}).then(loadWorkspace).catch(function(e){wsMessage(e.message)})}));
+   it.appendChild(actions);items.appendChild(it);
+  });
+  if(!items.children.length)items.appendChild(wsEl('p','m',q?'No journal entries match this search.':'Your journal is empty. Add your first trade review.'));
+ }
+ search.oninput=drawList;list.appendChild(search);list.appendChild(items);drawList();
+ var note=wsEl('p','m','Journal entries are stored locally in trades.db. Linking a trade adds context only; it never changes paper orders, results, strategy or risk settings.');
+ form.appendChild(note);wrap.appendChild(form);wrap.appendChild(list);root.appendChild(wrap);
 }
 function renderFinance(root){
  var stats=S.stats||{},positions=S.positions||[],floating=0;
