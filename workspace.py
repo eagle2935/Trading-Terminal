@@ -1,5 +1,6 @@
-import json, os, sqlite3, time
+import json, math, os, re, sqlite3, time
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 DB = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'trades.db')
 
@@ -8,6 +9,11 @@ def _db():
     con.row_factory = sqlite3.Row
     con.execute('pragma busy_timeout=15000')
     con.execute('create table if not exists workspace_items (id integer primary key autoincrement, kind text not null, title text not null, body text not null default "", event_at real, created_at real not null, updated_at real not null)')
+    # Additive calendar fields. Existing journal and reminder rows remain intact.
+    cols = {r['name'] for r in con.execute('pragma table_info(workspace_items)')}
+    for name, decl in (('priority', "text not null default 'Medium'"), ('completed', 'integer not null default 0'), ('symbol', "text not null default ''")):
+        if name not in cols:
+            con.execute('alter table workspace_items add column %s %s' % (name, decl))
     con.execute('create index if not exists idx_workspace_kind_time on workspace_items(kind,event_at)')
     con.execute('create table if not exists workspace_settings (key text primary key, value text not null, updated_at real not null)')
     return con
@@ -26,7 +32,7 @@ def get_workspace():
     con.close()
     return {'journal': journal, 'events': events, 'settings': settings, 'trades': trades}
 
-def save_item(kind, title, body='', event_at=None, item_id=None):
+def save_item(kind, title, body='', event_at=None, item_id=None, priority='Medium', symbol=''):
     if kind not in ('journal', 'event'):
         raise ValueError('unsupported item type')
     title = str(title or '').strip()[:160]
@@ -36,23 +42,43 @@ def save_item(kind, title, body='', event_at=None, item_id=None):
     if kind == 'event':
         try: event_at = float(event_at)
         except (TypeError, ValueError): raise ValueError('valid event date is required')
-        if event_at <= 0: raise ValueError('valid event date is required')
+        if not math.isfinite(event_at) or event_at <= 0: raise ValueError('valid event date is required')
+        if event_at > time.time() + 10 * 365 * 86400: raise ValueError('event date is too far in the future')
+        priority = str(priority or 'Medium').title()
+        if priority not in ('High', 'Medium', 'Low'): raise ValueError('priority must be High, Medium or Low')
+        symbol = str(symbol or '').strip().upper()[:24]
+        if symbol and not re.fullmatch(r'[A-Z0-9]{2,20}', symbol): raise ValueError('invalid trading symbol')
+        body = str(body or '').strip()[:10000]
     else:
         event_at = None
     now = time.time()
     con = _db()
     if item_id:
-        cur = con.execute('update workspace_items set title=?,body=?,event_at=?,updated_at=? where id=? and kind=?',
-                          (title, body, event_at, now, int(item_id), kind))
+        if kind == 'event':
+            cur = con.execute('update workspace_items set title=?,body=?,event_at=?,priority=?,symbol=?,updated_at=? where id=? and kind=?',
+                              (title, body, event_at, priority, symbol, now, int(item_id), kind))
+        else:
+            cur = con.execute('update workspace_items set title=?,body=?,event_at=?,updated_at=? where id=? and kind=?',
+                              (title, body, event_at, now, int(item_id), kind))
         if not cur.rowcount:
             con.close(); raise ValueError('item not found')
         out_id = int(item_id)
     else:
-        cur = con.execute('insert into workspace_items(kind,title,body,event_at,created_at,updated_at) values(?,?,?,?,?,?)',
-                          (kind,title,body,event_at,now,now))
+        cur = con.execute('insert into workspace_items(kind,title,body,event_at,created_at,updated_at,priority,symbol) values(?,?,?,?,?,?,?,?)',
+                          (kind,title,body,event_at,now,now,priority if kind == 'event' else 'Medium',symbol if kind == 'event' else ''))
         out_id = cur.lastrowid
     con.commit(); con.close()
     return out_id
+
+def complete_item(item_id, completed=True):
+    try: item_id = int(item_id)
+    except (TypeError, ValueError): raise ValueError('valid reminder id is required')
+    if not isinstance(completed, bool): raise ValueError('completed must be true or false')
+    con = _db()
+    cur = con.execute("update workspace_items set completed=?,updated_at=? where id=? and kind='event'", (1 if completed else 0, time.time(), item_id))
+    con.commit(); con.close()
+    if not cur.rowcount: raise ValueError('reminder not found')
+    return True
 
 def delete_item(kind, item_id):
     if kind not in ('journal','event'): raise ValueError('unsupported item type')
@@ -69,7 +95,10 @@ def save_settings(values):
     for k,v in values.items():
         if k not in allowed: continue
         v = str(v).strip()[:80]
-        if k == 'timezone' and len(v) < 3: raise ValueError('invalid timezone')
+        if k == 'timezone':
+            if v != 'local':
+                try: ZoneInfo(v)
+                except (ZoneInfoNotFoundError, ValueError): raise ValueError('invalid timezone')
         if k == 'currency' and v not in ('USD','USDT','EUR'): raise ValueError('unsupported currency')
         if k == 'date_format' and v not in ('local','iso'): raise ValueError('unsupported date format')
         if k == 'refresh_seconds':

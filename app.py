@@ -20,7 +20,9 @@ def news_events():
     out = []
     for e in K.get('cal', []):
         if e['impact'] == 'High' and e['country'] in C.NEWS_CURRENCIES:
-            mins = (e['dt'] - now).total_seconds() / 60
+            dt = datetime.fromisoformat(e['dt'].replace('Z', '+00:00'))
+            if dt.tzinfo is None: dt = dt.replace(tzinfo=timezone.utc)
+            mins = (dt.astimezone(timezone.utc) - now).total_seconds() / 60
             if mins > -30:
                 out.append({'title': e['title'], 'country': e['country'], 'mins': round(mins),
                             'forecast': e['forecast'], 'previous': e['previous']})
@@ -149,7 +151,10 @@ def do_prices():
 def do_24h(): K['chg'] = data.get_24h()
 def do_ctx(): S['ctx'] = data.get_context()
 def do_cstats(): S['cstats'] = data.get_coin_stats([s[:-4] for s in C.SYMBOLS])
-def do_cal(): K['cal'] = data.get_calendar()
+def do_cal():
+    K['cal'] = data.get_calendar()
+    K['cal_updated'] = time.time()
+    K.pop('cal_error', None)
 
 def step(name, every, fn):
     if time.time() - K.get('t_' + name, 0) < every:
@@ -221,6 +226,12 @@ class H(BaseHTTPRequestHandler):
             body, ct = SNAP, 'application/json'
         elif u.path == '/api/workspace':
             body, ct = json.dumps(workspace.get_workspace(), default=str).encode(), 'application/json'
+        elif u.path == '/api/calendar/economic':
+            updated = K.get('cal_updated')
+            payload = {'ok': True, 'events': K.get('cal', []), 'source': 'Forex Factory calendar feed',
+                       'updated_at': updated, 'stale': not updated or time.time() - updated > 7200,
+                       'error': S.get('errors', {}).get('cal') or K.get('cal_error')}
+            body, ct = json.dumps(payload, default=str).encode(), 'application/json'
         elif u.path == '/api/backtest':
             try: res = json.load(open(backtest.OUT))
             except Exception: res = None
@@ -261,8 +272,11 @@ class H(BaseHTTPRequestHandler):
                     else:
                         res = {'ok': False, 'error': 'that does not look like a key (letters, numbers, dashes only)'}
                 elif path == '/api/workspace/item':
-                    item_id = workspace.save_item(payload.get('kind'), payload.get('title'), payload.get('body', ''), payload.get('event_at'), payload.get('id'))
+                    item_id = workspace.save_item(payload.get('kind'), payload.get('title'), payload.get('body', ''), payload.get('event_at'), payload.get('id'), payload.get('priority', 'Medium'), payload.get('symbol', ''))
                     res = {'ok': True, 'id': item_id}
+                elif path == '/api/workspace/complete':
+                    workspace.complete_item(payload.get('id'), payload.get('completed', True))
+                    res = {'ok': True}
                 elif path == '/api/workspace/delete':
                     workspace.delete_item(payload.get('kind'), payload.get('id'))
                     res = {'ok': True}

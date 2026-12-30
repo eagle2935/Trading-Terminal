@@ -171,15 +171,20 @@ def get_trading_symbols():
     return {x['symbol'] for x in r.json()['symbols'] if x.get('status') == 'TRADING' and x.get('contractType') == 'PERPETUAL'}
 
 def get_calendar():
-    from datetime import datetime
+    from datetime import datetime, timezone
+    import time
     r = requests.get('https://nfs.faireconomy.media/ff_calendar_thisweek.json', timeout=15)
     r.raise_for_status()
     out = []
     for e in r.json():
         try:
-            out.append({'title': e['title'], 'country': e['country'], 'impact': e['impact'],
-                        'dt': datetime.fromisoformat(e['date']), 'forecast': e.get('forecast', ''),
-                        'previous': e.get('previous', '')})
+            dt = datetime.fromisoformat(e['date'].replace('Z', '+00:00'))
+            if dt.tzinfo is None: dt = dt.replace(tzinfo=timezone.utc)
+            out.append({'title': e['title'], 'country': e['country'], 'currency': e.get('currency', ''),
+                        'impact': e.get('impact', 'Low'), 'dt': dt.astimezone(timezone.utc).isoformat(),
+                        'forecast': e.get('forecast') or '', 'previous': e.get('previous') or '',
+                        'actual': e.get('actual') or '', 'status': 'Released' if e.get('actual') else 'Upcoming',
+                        'source': 'Forex Factory calendar feed', 'updated_at': time.time()})
         except Exception:
             pass
     return out
