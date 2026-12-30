@@ -291,7 +291,7 @@ function renderJournal(root){
  var save=wsBtn('Save journal entry',function(){
   var title=val('jr-title').trim(),body=val('jr-body').trim();
   if(!title){wsMessage('Enter a title for this journal entry.');return}
-  if(!body&&!val('setup')&&!val('jr-lesson')&&!val('jr-mistakes')){wsMessage('Add trade notes, a setup, a mistake or a lesson.');return}
+  if(!body&&!val('jr-setup')&&!val('jr-lesson')&&!val('jr-mistakes')){wsMessage('Add trade notes, a setup, a mistake or a lesson.');return}
   var journal={trade_id:val('jr-trade'),setup:val('jr-setup'),side:val('jr-side'),entry_price:val('jr-entry'),exit_price:val('jr-exit'),emotions:val('jr-emotions'),mistakes:val('jr-mistakes'),lesson:val('jr-lesson'),tags:val('jr-tags')};
   api('/api/workspace/item','POST',{kind:'journal',id:editing&&editing.id,title:title,body:val('jr-body'),journal:journal})
    .then(function(){wsMessage(editing?'Journal entry updated.':'Journal entry saved.');loadWorkspace()})
