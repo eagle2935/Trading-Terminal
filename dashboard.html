@@ -28,17 +28,12 @@ button.on{background:#1f6feb;border-color:#1f6feb;color:#fff}
 </style></head><body>
 <div id="top"><button id="menu-toggle" title="Collapse or expand sidebar">☰</button><b id="sym">-</b><span id="price">-</span><span id="chg" class="m"></span>
 <span class="b">PAPER</span><span id="lock" class="b"></span><span id="status" class="m"></span></div>
-<div id="app-shell"><aside id="sidebar"><div id="side-inner"><div class="side-brand">TRADING TERMINAL</div><nav class="side-nav" aria-label="Main navigation"><button class="active" data-section="home"><span class="nav-icon">⌂</span>Home</button><button data-section="calendar"><span class="nav-icon">▦</span>Calendar</button><button data-section="journal"><span class="nav-icon">▤</span>Journal</button><button data-section="finance"><span class="nav-icon">◈</span>Finance</button><button data-section="review"><span class="nav-icon">◷</span>Review</button><button data-section="settings"><span class="nav-icon">⚙</span>Settings</button></nav><div class="side-foot">PAPER TRADING · READ ONLY</div></div></aside><main id="workspace"><div id="grid">
+<div id="app-shell"><aside id="sidebar"><div id="side-inner"><div class="side-brand">TRADING TERMINAL</div><nav class="side-nav" aria-label="Main navigation"><button class="active" data-section="home"><span class="nav-icon">⌂</span>Home</button><button data-section="calendar"><span class="nav-icon">▦</span>Calendar</button><button data-section="journal"><span class="nav-icon">▤</span>Journal</button><button data-section="finance"><span class="nav-icon">◈</span>Finance</button><button data-section="review"><span class="nav-icon">◷</span>Review</button><button data-section="backtesting"><span class="nav-icon">▥</span>Backtesting</button><button data-section="settings"><span class="nav-icon">⚙</span>Settings</button></nav><div class="side-foot">PAPER TRADING · READ ONLY</div></div></aside><main id="workspace"><div id="grid">
 <div>
  <div class="card"><div id="tools"><span id="tfs"></span>
   <button id="zo">-</button><button id="zi">+</button><button id="lat">latest</button>
   <span class="m">drag = move · wheel = zoom · double-click = reset</span></div>
   <div id="ohlc" class="m" style="height:16px"></div><canvas id="chart"></canvas></div>
- <div class="card"><h4>Backtest (replays this strategy on past candles, same stop, target, trailing and fees)</h4>
-  <div class="m">days <select id="btdays"><option>3</option><option selected>7</option><option>14</option></select>
-  RR <input id="btrr" size="3" value="2"> min stop % <input id="btstop" size="4" value="0.15"> fee % <input id="btfee" size="4" value="0.05">
-  <label><input type="checkbox" id="bttrail" checked> trailing stop</label> <button id="btrun">run backtest</button></div>
-  <div id="btmsg" class="m" style="margin:4px 0"></div><div id="btsum"></div><canvas id="btcv" style="height:170px;cursor:default"></canvas><div id="bttabs"></div></div>
  <div class="card"><h4>Paper trade history (all coins)</h4><div id="stats" class="m"></div><table id="hist"></table></div>
 </div>
 <div>
@@ -182,7 +177,7 @@ var activeSection='home',workspaceData={journal:[],events:[],settings:{},trades:
 var sectionInfo={
  home:['Home','LIVE PAPER TRADING DASHBOARD'],calendar:['Calendar','ECONOMIC & PERSONAL CALENDAR'],
  journal:['Journal','TRADING JOURNAL'],finance:['Finance','PAPER ACCOUNT & FINANCE'],
- review:['Review','PERFORMANCE REVIEW'],settings:['Settings','TERMINAL SETTINGS']
+ review:['Review','PERFORMANCE REVIEW'],backtesting:['Backtesting','HISTORICAL STRATEGY TESTS'],settings:['Settings','TERMINAL SETTINGS']
 };
 function api(path,method,data){
  return new Promise(function(resolve,reject){
@@ -222,7 +217,40 @@ function renderWorkspace(){
  if(activeSection==='journal')renderJournal(root);
  if(activeSection==='finance')renderFinance(root);
  if(activeSection==='review')renderReview(root);
+ if(activeSection==='backtesting')renderBacktesting(root);
  if(activeSection==='settings')renderSettings(root);
+}
+function renderBacktesting(root){
+ var intro=wsCard('Historical strategy backtesting');
+ intro.appendChild(wsEl('p','m','Replay the existing paper strategy against historical Binance candles. Results are simulated historical analysis only; they do not place orders or change live paper-trading settings.'));
+ var controls=wsEl('div','ws-form');
+ controls.innerHTML='<div class="ws-grid">'+
+  '<label>Lookback days<select id="btdays"><option>3</option><option selected>7</option><option>14</option></select></label>'+
+  '<label>Reward / risk<input id="btrr" type="number" min="0.5" max="6" step="0.1" value="2"></label>'+
+  '<label>Minimum stop %<input id="btstop" type="number" min="0" max="3" step="0.01" value="0.15"></label>'+
+  '<label>Fee %<input id="btfee" type="number" min="0" max="0.3" step="0.01" value="0.05"></label></div>'+
+  '<label><input type="checkbox" id="bttrail" checked> Enable trailing stop in this backtest</label>';
+ var actions=wsEl('div','ws-actions');
+ var run=wsBtn('Run backtest',function(){
+  if(BT.progress&&BT.progress.running)return;
+  var q=new XMLHttpRequest();q.open('GET','/api/backtest_run?days='+encodeURIComponent($('btdays').value)+'&rr='+encodeURIComponent($('btrr').value)+'&min_stop='+encodeURIComponent($('btstop').value)+'&fee='+encodeURIComponent($('btfee').value)+'&trail='+($('bttrail').checked?1:0));
+  q.onload=function(){btPoll()};q.onerror=function(){var m=$('btmsg');if(m)m.textContent='Could not start the backtest. Check that the server is running.'};q.send();
+ },'on');
+ var del=wsBtn('Delete saved backtest data',function(){
+  if(BT.progress&&BT.progress.running){wsMessage('Wait for the running backtest to finish before deleting its data.');return}
+  if(!confirm('Delete the saved backtest report and downloaded historical candle cache? This cannot be undone. Paper trades, journal entries, strategy settings and other app data will not be deleted.'))return;
+  api('/api/backtest/delete','POST',{}).then(function(r){BT.result=null;btPoll();wsMessage('Deleted saved backtest report and '+r.cache_files_deleted+' cached candle files. Other trading data was preserved.')}).catch(function(e){wsMessage('Could not delete backtest data: '+e.message)});
+ },'');
+ actions.appendChild(run);actions.appendChild(del);controls.appendChild(actions);intro.appendChild(controls);
+ var status=wsCard('Backtest status and results');status.appendChild(wsEl('p','m','Progress, summary, equity curve, breakdowns and saved trade details appear here.'));
+ var msg=wsEl('div','m');msg.id='btmsg';msg.style.margin='6px 0';status.appendChild(msg);
+ var sum=wsEl('div');sum.id='btsum';status.appendChild(sum);
+ var cv=wsEl('canvas');cv.id='btcv';cv.style.cssText='height:210px;width:100%;display:block;cursor:default';status.appendChild(cv);
+ var tabs=wsEl('div');tabs.id='bttabs';status.appendChild(tabs);
+ var trades=wsCard('Backtested trade records');var tradeTable=wsEl('div');tradeTable.id='bttrades';tradeTable.className='ws-table-wrap';trades.appendChild(tradeTable);
+ root.appendChild(intro);root.appendChild(status);root.appendChild(trades);
+ root.appendChild(wsEl('p','m','Saved report: backtest_result.json. Downloaded candle cache is reusable backtest input data. Clearing backtest data does not affect paper trades, journal entries or strategy settings.'));
+ btPoll();
 }
 function renderCalendar(root){
  if(window.calendarLiveTimer){clearInterval(window.calendarLiveTimer);window.calendarLiveTimer=null}
@@ -387,7 +415,7 @@ $('keybtn').onclick=function(){var q=new XMLHttpRequest();q.open('POST','/api/se
 $('liqbtn').onclick=function(){var q=new XMLHttpRequest();q.open('GET','/api/liq_refresh');q.send()};
 var BT={};
 function btPoll(){var q=new XMLHttpRequest();q.open('GET','/api/backtest');q.onload=function(){try{BT=JSON.parse(q.responseText);renderBT()}catch(e){}};q.send()}
-function drawBT(c){var cv=$('btcv'),dp=window.devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;cv.width=W*dp;cv.height=H*dp;var x=cv.getContext('2d');x.scale(dp,dp);x.clearRect(0,0,W,H);
+function drawBT(c){var cv=$('btcv');if(!cv)return;var dp=window.devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;cv.width=W*dp;cv.height=H*dp;var x=cv.getContext('2d');x.scale(dp,dp);x.clearRect(0,0,W,H);
  if(!c||c.length<2){x.fillStyle='#8b949e';x.fillText('no trades',10,20);return}
  var lo=0,hi=0;c.forEach(function(p){lo=Math.min(lo,p[1]);hi=Math.max(hi,p[1])});if(hi==lo)hi=lo+1;
  var t0=c[0][0],t1=c[c.length-1][0];function X(t){return 40+(t-t0)/((t1-t0)||1)*(W-50)}function Y(v){return H-14-(v-lo)/(hi-lo)*(H-28)}
@@ -395,19 +423,46 @@ function drawBT(c){var cv=$('btcv'),dp=window.devicePixelRatio||1,W=cv.clientWid
  x.fillStyle='#8b949e';x.font='10px Consolas';x.fillText(f(hi,1),2,Y(hi)+4);x.fillText(f(lo,1),2,Y(lo)+4);x.fillText('0',2,Y(0)+4);
  x.strokeStyle=c[c.length-1][1]>=0?'#3fb950':'#f85149';x.lineWidth=1.6;x.beginPath();c.forEach(function(p,k){k?x.lineTo(X(p[0]),Y(p[1])):x.moveTo(X(p[0]),Y(p[1]))});x.stroke()}
 function renderBT(){
- var pr=BT.progress||{},r=BT.result;
- $('btmsg').textContent=pr.running?('running... '+pr.msg+' '+pr.pct+'% (the dashboard may feel slower meanwhile)'):(r?('last run '+new Date(r.when*1000).toLocaleString()+' | '+r.params.days+' days | '+r.coins+' coins'+(r.skipped.length?' | '+r.skipped.length+' skipped':'')):'No backtest yet. Pick the settings and press run.');
- $('btrun').disabled=!!pr.running;var sm=$('btsum');sm.innerHTML='';if(!r)return;var s=r.summary;
- sm.appendChild(el('div',s.net>=0?'g':'r',r.verdict));
- row(sm,'','Trades / win rate',s.n+' / '+s.rate.toFixed(1)+'%');row(sm,s.net>=0?'g':'r','Net PnL after fees','$'+f(s.net,2)+'  (fees $'+f(s.fees,2)+')');
- row(sm,'','Profit factor',s.pf==null?'-':s.pf.toFixed(2));row(sm,'','Per trade','$'+f(s.exp,3)+'  ('+s.exp_r.toFixed(2)+'R)');
- row(sm,'','Avg win / avg loss','$'+f(s.avg_win,2)+' / $'+f(s.avg_loss,2));row(sm,'r','Max drawdown / worst streak','$'+f(s.max_dd,2)+' / '+s.worst_streak+' losses in a row');
- drawBT(s.curve);var tb=$('bttabs');tb.innerHTML='';
- [['By coin',r.by_coin],['By timeframe',r.by_tf],['By side',r.by_side],['By hour',r.by_hour],['Exit reason',r.by_reason]].forEach(function(g){
-  var t=el('table');t.innerHTML='<tr><th>'+g[0]+'</th><th>trades</th><th>win %</th><th>net $</th></tr>';
-  g[1].forEach(function(x){var tr=el('tr');[x.k,x.n,x.rate.toFixed(0)+'%',f(x.net,2)].forEach(function(v,i){tr.appendChild(el('td',i==3?(x.net>=0?'g':'r'):'',v))});t.appendChild(tr)});
-  tb.appendChild(t);tb.appendChild(el('div','m','\u00a0'))})}
-$('btrun').onclick=function(){var q=new XMLHttpRequest();q.open('GET','/api/backtest_run?days='+$('btdays').value+'&rr='+$('btrr').value+'&min_stop='+$('btstop').value+'&fee='+$('btfee').value+'&trail='+($('bttrail').checked?1:0));q.onload=function(){setTimeout(btPoll,400)};q.send()};
-btPoll();setInterval(btPoll,3000);
+ var pr=BT.progress||{},r=BT.result,msg=$('btmsg'),run=$('btrun'),sm=$('btsum'),tb=$('bttabs'),tradeBox=$('bttrades');
+ if(!msg||!sm)return;
+ msg.textContent=pr.running?('Running… '+pr.msg+' '+pr.pct+'% — historical simulation only'):(r?('Last run '+new Date(r.when*1000).toLocaleString()+' | '+r.params.days+' days | '+r.coins+' coins | '+(r.skipped||[]).length+' skipped'):'No saved backtest yet. Choose settings and run a backtest.');
+ if(run)run.disabled=!!pr.running;
+ sm.innerHTML='';
+ if(!r){sm.appendChild(el('div','m','No saved result. Run a backtest to populate this section.'));if(tb)tb.innerHTML='';if(tradeBox)tradeBox.textContent='No backtested trades saved.';if($('btcv'))drawBT([]);return}
+ var s=r.summary||{};
+ sm.appendChild(el('div',s.net>=0?'g':'r',r.verdict||'Backtest completed.'));
+ var kpis=wsEl('div','ws-kpis');
+ [['Total trades',s.n],['Wins / losses',(s.wins||0)+' / '+((s.n||0)-(s.wins||0))],['Win rate',f(s.rate,1)+'%'],['Net PnL after fees','
+poll();loadWorkspace();window.pollTimer=setInterval(poll,1500);setInterval(draw,1000);window.onresize=draw;
+</script></body></html>
++f(s.net,2)],['Total fees','
+poll();loadWorkspace();window.pollTimer=setInterval(poll,1500);setInterval(draw,1000);window.onresize=draw;
+</script></body></html>
++f(s.fees,2)],['Profit factor',s.pf==null?'N/A':f(s.pf,2)],['Expectancy','
+poll();loadWorkspace();window.pollTimer=setInterval(poll,1500);setInterval(draw,1000);window.onresize=draw;
+</script></body></html>
++f(s.exp,3)+' ('+f(s.exp_r,2)+'R)'],['Max drawdown','
+poll();loadWorkspace();window.pollTimer=setInterval(poll,1500);setInterval(draw,1000);window.onresize=draw;
+</script></body></html>
++f(s.max_dd,2)],['Average win','
+poll();loadWorkspace();window.pollTimer=setInterval(poll,1500);setInterval(draw,1000);window.onresize=draw;
+</script></body></html>
++f(s.avg_win,2)],['Average loss','
+poll();loadWorkspace();window.pollTimer=setInterval(poll,1500);setInterval(draw,1000);window.onresize=draw;
+</script></body></html>
++f(s.avg_loss,2)],['Worst losing streak',(s.worst_streak||0)+' trades'],['Signals before portfolio limits',r.candidates||0]].forEach(function(v){kpis.appendChild(wsKpi(v[0],String(v[1]),v[0]==='Net PnL after fees'?(s.net>=0?'g':'r'):''))});
+ sm.appendChild(kpis);
+ sm.appendChild(wsEl('div','m','Settings: '+r.params.days+' days · RR '+r.params.rr+' · minimum stop '+r.params.min_stop_pct+'% · fee '+r.params.fee_pct+'% · trailing '+(r.params.trail?'on':'off')+' · timeframes '+(r.params.tfs||[]).join(', ')+' · position cap '+r.params.max_pos+' · '+r.coins+' coins tested'));
+ sm.appendChild(wsEl('div','m',(r.skipped||[]).length?'Skipped symbols / errors: '+r.skipped.join(' | '):'All selected symbols completed without a recorded skip.'));
+ drawBT(s.curve||[]);
+ if(tb){tb.innerHTML='';[['By coin',r.by_coin],['By timeframe',r.by_tf],['By side',r.by_side],['By hour (UTC)',r.by_hour],['Exit reason',r.by_reason]].forEach(function(g){
+  var card=wsCard(g[0]),t=el('table');t.innerHTML='<tr><th>'+g[0]+'</th><th>trades</th><th>win %</th><th>net $</th></tr>';
+  (g[1]||[]).forEach(function(x){var tr=el('tr');[x.k,x.n,x.rate.toFixed(1)+'%',f(x.net,2)].forEach(function(v,i){tr.appendChild(el('td',i===3?(x.net>=0?'g':'r'):'',v))});t.appendChild(tr)});card.appendChild(t);tb.appendChild(card);
+ }) }
+ if(tradeBox){tradeBox.innerHTML='';var trades=r.trades||[],t=el('table');t.innerHTML='<tr><th>Symbol</th><th>TF</th><th>Side</th><th>Entry UTC</th><th>Exit UTC</th><th>Entry</th><th>Exit</th><th>Reason</th><th>R</th><th>Fees</th><th>Net PnL</th></tr>';
+  trades.forEach(function(x){var tr=el('tr'),vals=[x.sym,x.tf,String(x.side||'').toUpperCase(),new Date(x.t0).toLocaleString('en-GB',{timeZone:'UTC'}),new Date(x.t1).toLocaleString('en-GB',{timeZone:'UTC'}),f(x.entry),f(x.exit),x.reason,f(x.r,2),f(x.fee,3),f(x.pnl,3)];
+   vals.forEach(function(v,i){tr.appendChild(el('td',i===2?(x.side==='long'?'g':'r'):(i===10?(x.pnl>=0?'g':'r'):''),String(v)))});t.appendChild(tr)});
+  tradeBox.appendChild(t);tradeBox.appendChild(el('div','m','Showing '+trades.length+' saved simulated trades. Total portfolio trades: '+(s.n||0)+'.'))}
+}
 poll();loadWorkspace();window.pollTimer=setInterval(poll,1500);setInterval(draw,1000);window.onresize=draw;
 </script></body></html>
