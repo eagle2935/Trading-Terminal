@@ -272,7 +272,7 @@ class H(BaseHTTPRequestHandler):
                     else:
                         res = {'ok': False, 'error': 'that does not look like a key (letters, numbers, dashes only)'}
                 elif path == '/api/workspace/item':
-                    item_id = workspace.save_item(payload.get('kind'), payload.get('title'), payload.get('body', ''), payload.get('event_at'), payload.get('id'), payload.get('priority', 'Medium'), payload.get('symbol', ''))
+                    item_id = workspace.save_item(payload.get('kind'), payload.get('title'), payload.get('body', ''), payload.get('event_at'), payload.get('id'), payload.get('priority', 'Medium'), payload.get('symbol', ''), payload.get('journal', {}))
                     res = {'ok': True, 'id': item_id}
                 elif path == '/api/workspace/complete':
                     workspace.complete_item(payload.get('id'), payload.get('completed', True))
