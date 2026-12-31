@@ -151,8 +151,26 @@ def do_prices():
 def do_24h(): K['chg'] = data.get_24h()
 def do_ctx(): S['ctx'] = data.get_context()
 def do_cstats(): S['cstats'] = data.get_coin_stats([s[:-4] for s in C.SYMBOLS])
+def archive_news(events):
+    """Append observed calendar events locally; never overwrite an existing archive."""
+    path = os.path.join(HERE, 'news_history.json')
+    try:
+        saved = json.load(open(path, encoding='utf-8'))
+        if not isinstance(saved, list): saved = []
+    except (OSError, ValueError):
+        saved = []
+    known = {(e.get('dt'), e.get('title'), e.get('country')) for e in saved if isinstance(e, dict)}
+    for event in events:
+        key = (event.get('dt'), event.get('title'), event.get('country'))
+        if key not in known:
+            saved.append(event); known.add(key)
+    tmp = path + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f: json.dump(saved, f)
+    os.replace(tmp, path)
+
 def do_cal():
     K['cal'] = data.get_calendar()
+    archive_news(K['cal'])
     K['cal_updated'] = time.time()
     K.pop('cal_error', None)
 
