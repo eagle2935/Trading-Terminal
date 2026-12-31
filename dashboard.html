@@ -394,7 +394,7 @@ function renderReview(root){
   var wins=trades.filter(function(t){return t.pnl>0}).reduce(function(a,t){return a+Number(t.pnl)},0),losses=-trades.filter(function(t){return t.pnl<0}).reduce(function(a,t){return a+Number(t.pnl)},0),net=wins-losses,eq=0,peak=0,maxdd=0,curve=[];
   trades.forEach(function(t){eq+=Number(t.pnl);peak=Math.max(peak,eq);maxdd=Math.max(maxdd,peak-eq);curve.push([Number(t.close_t),eq])});
   var grid=wsEl('div','ws-kpis');
-  [['Closed trades',n],['Win rate',n?(w/n*100).toFixed(1)+'%':'-'],['Net PnL',money(net)],['Expectancy',n?money(net/n):'-'],['Profit factor',losses?(wins/losses).toFixed(2):wins?'∞':'-'],['Max drawdown',money(maxdd)],['Wins / losses',w+' / '+l],['Average win',w?money(wins/w):'-'],['Average loss',l?money(-losses/l):'-']].forEach(function(k){grid.appendChild(wsKpi(k[0],String(k[1]),(k[0]==='Net PnL'&&net<0)||(k[0]==='Average loss'?'r':'')?'r':''))});
+  [['Closed trades',n],['Win rate',n?(w/n*100).toFixed(1)+'%':'-'],['Net PnL',money(net)],['Expectancy',n?money(net/n):'-'],['Funding costs',f(s.funding||0,4)],['Profit factor',losses?(wins/losses).toFixed(2):wins?'∞':'-'],['Max drawdown',money(maxdd)],['Wins / losses',w+' / '+l],['Average win',w?money(wins/w):'-'],['Average loss',l?money(-losses/l):'-']].forEach(function(k){grid.appendChild(wsKpi(k[0],String(k[1]),(k[0]==='Net PnL'&&net<0)||(k[0]==='Average loss'?'r':'')?'r':''))});
   results.appendChild(grid);
   var curveCard=wsCard('Realised equity curve');var canvas=wsEl('canvas','');canvas.style.width='100%';canvas.style.height='190px';canvas.style.display='block';curveCard.appendChild(canvas);
   if(!curve.length)curveCard.appendChild(wsEl('p','m','No closed trades match these filters.'));
@@ -470,10 +470,10 @@ function renderBT(){
 setInterval(btPoll,3000);
 poll();loadWorkspace();window.pollTimer=setInterval(poll,1500);setInterval(draw,1000);window.onresize=draw;
 </script></body></html>
-+f(s.net,2)],['Total fees','
++f(s.net,2)],['Trading fees','
 poll();loadWorkspace();window.pollTimer=setInterval(poll,1500);setInterval(draw,1000);window.onresize=draw;
 </script></body></html>
-+f(s.fees,2)],['Profit factor',s.pf==null?'N/A':f(s.pf,2)],['Expectancy','
++f(s.fees,2)],['Funding costs',f(s.funding||0,4)],['Profit factor',s.pf==null?'N/A':f(s.pf,2)],['Expectancy','
 poll();loadWorkspace();window.pollTimer=setInterval(poll,1500);setInterval(draw,1000);window.onresize=draw;
 </script></body></html>
 +f(s.exp,3)+' ('+f(s.exp_r,2)+'R)'],['Max drawdown','
@@ -494,9 +494,9 @@ poll();loadWorkspace();window.pollTimer=setInterval(poll,1500);setInterval(draw,
   var card=wsCard(g[0]),t=el('table');t.innerHTML='<tr><th>'+g[0]+'</th><th>trades</th><th>win %</th><th>net $</th></tr>';
   (g[1]||[]).forEach(function(x){var tr=el('tr');[x.k,x.n,x.rate.toFixed(1)+'%',f(x.net,2)].forEach(function(v,i){tr.appendChild(el('td',i===3?(x.net>=0?'g':'r'):'',v))});t.appendChild(tr)});card.appendChild(t);tb.appendChild(card);
  }) }
- if(tradeBox){tradeBox.innerHTML='';var trades=r.trades||[],t=el('table');t.innerHTML='<tr><th>Symbol</th><th>TF</th><th>Side</th><th>Entry UTC</th><th>Exit UTC</th><th>Entry</th><th>Exit</th><th>Reason</th><th>R</th><th>Fees</th><th>Net PnL</th></tr>';
-  trades.forEach(function(x){var tr=el('tr'),vals=[x.sym,x.tf,String(x.side||'').toUpperCase(),new Date(x.t0).toLocaleString('en-GB',{timeZone:'UTC'}),new Date(x.t1).toLocaleString('en-GB',{timeZone:'UTC'}),f(x.entry),f(x.exit),x.reason,f(x.r,2),f(x.fee,3),f(x.pnl,3)];
-   vals.forEach(function(v,i){tr.appendChild(el('td',i===2?(x.side==='long'?'g':'r'):(i===10?(x.pnl>=0?'g':'r'):''),String(v)))});t.appendChild(tr)});
+ if(tradeBox){tradeBox.innerHTML='';var trades=r.trades||[],t=el('table');t.innerHTML='<tr><th>Symbol</th><th>TF</th><th>Side</th><th>Entry UTC</th><th>Exit UTC</th><th>Entry</th><th>Exit</th><th>Reason</th><th>R</th><th>Trading fees</th><th>Funding</th><th>Net PnL</th></tr>';
+  trades.forEach(function(x){var tr=el('tr'),vals=[x.sym,x.tf,String(x.side||'').toUpperCase(),new Date(x.t0).toLocaleString('en-GB',{timeZone:'UTC'}),new Date(x.t1).toLocaleString('en-GB',{timeZone:'UTC'}),f(x.entry),f(x.exit),x.reason,f(x.r,2),f(x.fee,3),f(x.funding||0,4),f(x.pnl,3)];
+   vals.forEach(function(v,i){tr.appendChild(el('td',i===2?(x.side==='long'?'g':'r'):(i===11?(x.pnl>=0?'g':'r'):''),String(v)))});t.appendChild(tr)});
   tradeBox.appendChild(t);tradeBox.appendChild(el('div','m','Showing '+trades.length+' saved simulated trades. Total portfolio trades: '+(s.n||0)+'.'))}
 }
 poll();loadWorkspace();window.pollTimer=setInterval(poll,1500);setInterval(draw,1000);window.onresize=draw;
@@ -706,7 +706,7 @@ function renderReview(root){
   var wins=trades.filter(function(t){return t.pnl>0}).reduce(function(a,t){return a+Number(t.pnl)},0),losses=-trades.filter(function(t){return t.pnl<0}).reduce(function(a,t){return a+Number(t.pnl)},0),net=wins-losses,eq=0,peak=0,maxdd=0,curve=[];
   trades.forEach(function(t){eq+=Number(t.pnl);peak=Math.max(peak,eq);maxdd=Math.max(maxdd,peak-eq);curve.push([Number(t.close_t),eq])});
   var grid=wsEl('div','ws-kpis');
-  [['Closed trades',n],['Win rate',n?(w/n*100).toFixed(1)+'%':'-'],['Net PnL',money(net)],['Expectancy',n?money(net/n):'-'],['Profit factor',losses?(wins/losses).toFixed(2):wins?'∞':'-'],['Max drawdown',money(maxdd)],['Wins / losses',w+' / '+l],['Average win',w?money(wins/w):'-'],['Average loss',l?money(-losses/l):'-']].forEach(function(k){grid.appendChild(wsKpi(k[0],String(k[1]),(k[0]==='Net PnL'&&net<0)||(k[0]==='Average loss'?'r':'')?'r':''))});
+  [['Closed trades',n],['Win rate',n?(w/n*100).toFixed(1)+'%':'-'],['Net PnL',money(net)],['Expectancy',n?money(net/n):'-'],['Funding costs',f(s.funding||0,4)],['Profit factor',losses?(wins/losses).toFixed(2):wins?'∞':'-'],['Max drawdown',money(maxdd)],['Wins / losses',w+' / '+l],['Average win',w?money(wins/w):'-'],['Average loss',l?money(-losses/l):'-']].forEach(function(k){grid.appendChild(wsKpi(k[0],String(k[1]),(k[0]==='Net PnL'&&net<0)||(k[0]==='Average loss'?'r':'')?'r':''))});
   results.appendChild(grid);
   var curveCard=wsCard('Realised equity curve');var canvas=wsEl('canvas','');canvas.style.width='100%';canvas.style.height='190px';canvas.style.display='block';curveCard.appendChild(canvas);
   if(!curve.length)curveCard.appendChild(wsEl('p','m','No closed trades match these filters.'));
@@ -782,10 +782,10 @@ function renderBT(){
 setInterval(btPoll,3000);
 poll();loadWorkspace();window.pollTimer=setInterval(poll,1500);setInterval(draw,1000);window.onresize=draw;
 </script></body></html>
-+f(s.net,2)],['Total fees','
++f(s.net,2)],['Trading fees','
 poll();loadWorkspace();window.pollTimer=setInterval(poll,1500);setInterval(draw,1000);window.onresize=draw;
 </script></body></html>
-+f(s.fees,2)],['Profit factor',s.pf==null?'N/A':f(s.pf,2)],['Expectancy','
++f(s.fees,2)],['Funding costs',f(s.funding||0,4)],['Profit factor',s.pf==null?'N/A':f(s.pf,2)],['Expectancy','
 poll();loadWorkspace();window.pollTimer=setInterval(poll,1500);setInterval(draw,1000);window.onresize=draw;
 </script></body></html>
 +f(s.exp,3)+' ('+f(s.exp_r,2)+'R)'],['Max drawdown','
@@ -806,9 +806,9 @@ poll();loadWorkspace();window.pollTimer=setInterval(poll,1500);setInterval(draw,
   var card=wsCard(g[0]),t=el('table');t.innerHTML='<tr><th>'+g[0]+'</th><th>trades</th><th>win %</th><th>net $</th></tr>';
   (g[1]||[]).forEach(function(x){var tr=el('tr');[x.k,x.n,x.rate.toFixed(1)+'%',f(x.net,2)].forEach(function(v,i){tr.appendChild(el('td',i===3?(x.net>=0?'g':'r'):'',v))});t.appendChild(tr)});card.appendChild(t);tb.appendChild(card);
  }) }
- if(tradeBox){tradeBox.innerHTML='';var trades=r.trades||[],t=el('table');t.innerHTML='<tr><th>Symbol</th><th>TF</th><th>Side</th><th>Entry UTC</th><th>Exit UTC</th><th>Entry</th><th>Exit</th><th>Reason</th><th>R</th><th>Fees</th><th>Net PnL</th></tr>';
-  trades.forEach(function(x){var tr=el('tr'),vals=[x.sym,x.tf,String(x.side||'').toUpperCase(),new Date(x.t0).toLocaleString('en-GB',{timeZone:'UTC'}),new Date(x.t1).toLocaleString('en-GB',{timeZone:'UTC'}),f(x.entry),f(x.exit),x.reason,f(x.r,2),f(x.fee,3),f(x.pnl,3)];
-   vals.forEach(function(v,i){tr.appendChild(el('td',i===2?(x.side==='long'?'g':'r'):(i===10?(x.pnl>=0?'g':'r'):''),String(v)))});t.appendChild(tr)});
+ if(tradeBox){tradeBox.innerHTML='';var trades=r.trades||[],t=el('table');t.innerHTML='<tr><th>Symbol</th><th>TF</th><th>Side</th><th>Entry UTC</th><th>Exit UTC</th><th>Entry</th><th>Exit</th><th>Reason</th><th>R</th><th>Trading fees</th><th>Funding</th><th>Net PnL</th></tr>';
+  trades.forEach(function(x){var tr=el('tr'),vals=[x.sym,x.tf,String(x.side||'').toUpperCase(),new Date(x.t0).toLocaleString('en-GB',{timeZone:'UTC'}),new Date(x.t1).toLocaleString('en-GB',{timeZone:'UTC'}),f(x.entry),f(x.exit),x.reason,f(x.r,2),f(x.fee,3),f(x.funding||0,4),f(x.pnl,3)];
+   vals.forEach(function(v,i){tr.appendChild(el('td',i===2?(x.side==='long'?'g':'r'):(i===11?(x.pnl>=0?'g':'r'):''),String(v)))});t.appendChild(tr)});
   tradeBox.appendChild(t);tradeBox.appendChild(el('div','m','Showing '+trades.length+' saved simulated trades. Total portfolio trades: '+(s.n||0)+'.'))}
 }
 poll();loadWorkspace();window.pollTimer=setInterval(poll,1500);setInterval(draw,1000);window.onresize=draw;
