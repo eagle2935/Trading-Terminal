@@ -3,7 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
-import config as C, data, paper, memory, backtest, workspace, strategies
+import config as C, data, paper, memory, backtest, workspace, strategies, trendlines, apex_strategy
 from indicators import ema, rsi, macd, sr_channels
 from pattern import check_trigger
 
@@ -48,6 +48,7 @@ def do_candles():
     m, sg, h = macd(closes)
     S['candles'], S['ema50'], S['ema200'] = cs, ema(closes, 50), ema(closes, 200)
     S['channels'] = sr_channels(cs, C.PIVOT_PERIOD, C.CHANNEL_W_PCT, C.MIN_STRENGTH, C.MAX_SR, C.LOOKBACK)
+    S['trendlines'] = trendlines.detect_trendlines(cs)
     S['rsi'] = rsi(closes)[-1]
     S['macd'] = {'line': m[-1], 'signal': sg[-1], 'hist': h[-1]}
     S['symbol'], S['tf'] = sym, tf
@@ -60,7 +61,8 @@ def do_scan():
     closes = [c['c'] for c in closed]
     K['scan'][sym] = {'chs': sr_channels(closed, C.PIVOT_PERIOD, C.CHANNEL_W_PCT, C.MIN_STRENGTH, C.MAX_SR, C.LOOKBACK),
                       'rsi': rsi(closes)[-1], 'e50': ema(closes, 50)[-1], 'e200': ema(closes, 200)[-1],
-                      'mh': macd(closes)[2][-1], 'closed': closed[-1], 't': time.time()}
+                      'mh': macd(closes)[2][-1], 'closed': closed[-1], 'candles': cs,
+                      'trendlines': trendlines.detect_trendlines(cs), 't': time.time()}
 
 def handle_trigger(sym, tf, trig, cs, sc, price, fng):
     side, stop, L = trig['side'], trig['stop'], trig['side'] == 'long'
@@ -99,6 +101,32 @@ def handle_trigger(sym, tf, trig, cs, sc, price, fng):
     K['last'][sym] = rec
 
 def run_trigger(tf):
+    # APEX uses its own 15m two-candle setup and trendline confirmation.
+    # The existing baseline trigger path below is left unchanged.
+    selected = strategies.get_state().get('selected', 'baseline_2r')
+    if selected == 'apex_confluence_2r':
+        for sym in C.SYMBOLS:
+            sc = K['scan'].get(sym)
+            if not sc or time.time() - sc['t'] > 600 or sym in paper.positions or not K['prices'].get(sym):
+                continue
+            candles = sc.get('candles') or []
+            last_closed = candles[-2] if len(candles) >= 3 else None
+            if not last_closed:
+                continue
+            seen_key = ('apex_15m', sym)
+            if K['seen'].get(seen_key) == last_closed['t']:
+                continue
+            K['seen'][seen_key] = last_closed['t']
+            setup = apex_strategy.detect_setup(candles, sc.get('trendlines', []))
+            if not setup:
+                continue
+            stop = setup['stop']
+            trig = {'side': setup['side'], 'stop': stop, 'entry': last_closed['c'],
+                    'strength': setup['trendline_touches'], 'wick': setup['similarity']}
+            handle_trigger(sym, '15m', trig, candles, sc, K['prices'][sym],
+                           (S.get('ctx') or {}).get('fng'))
+        return
+
     def fetch(sym):
         try: return sym, data.get_candles(tf, 25, sym)
         except Exception as e: S['errors']['trigger'] = '%s %s' % (sym, str(e)[:60]); return sym, None
