@@ -16,7 +16,7 @@ _DEFAULTS = [
      'description': 'The current support/resistance plus small-body, large-wick trigger strategy. Preserved as the reference baseline.',
      'risk_model': 'Existing risk controls', 'reward_risk': '2.0R', 'status': 'ready'},
     {'id': 'apex_confluence_2r', 'name': 'APEX CONFLUENCE 2R', 'category': 'Confluence / reversal',
-     'description': '15m two-candle opposite-colour, similar-body reversal pattern (20% body tolerance), confirmed at a matching automatically detected three-touch ascending support or descending resistance trendline. Second candle sets direction.',
+     'description': 'Full confluence strategy: 15m two-candle opposite-colour similar-body reversal (20% tolerance), confirmed 3-touch automatic trendline and 15m support/resistance; aligned closed 1m/5m wick rejection (body ≤35%, dominant wick ≥55%, wick/body ≥2, range ≥0.08%, touch tolerance 0.1%); strict EMA50/EMA200 stack, RSI14 and MACD histogram direction, volume ratio ≥1.2; memory and all paper risk/execution controls retained.',
      'risk_model': 'Existing paper risk controls; stop beyond second candle wick with 0.03% buffer', 'reward_risk': '2.0R', 'status': 'ready'},
     {'id': 'trend_pullback', 'name': 'Trend Pullback', 'category': 'Trend following',
      'description': 'Planned strategy template for pullbacks aligned with higher-timeframe trend and momentum confirmation.',
