@@ -80,6 +80,18 @@ function draw(){
  cs.forEach(function(c,k){var px=k*cw+cw/2,up=c.c>=c.o;x.strokeStyle=x.fillStyle=up?'#3fb950':'#f85149';
   x.beginPath();x.moveTo(px,Y(c.h));x.lineTo(px,Y(c.l));x.stroke();
   var t=Y(Math.max(c.o,c.c)),b=Y(Math.min(c.o,c.c));x.fillRect(px-cw*.35,t,Math.max(1,cw*.7),Math.max(1,b-t))});
+ // Automatic trendlines are calculated server-side from confirmed pivots only.
+ (S.trendlines||[]).forEach(function(tl){
+  var slope=(tl.p2-tl.p1)/(tl.t2-tl.t1),start= Math.max(0,(tl.t1-cs[0].t)/tfm),end=n-1;
+  var pStart=tl.p1+slope*(cs[0].t+start*tfm-tl.t1);
+  var pEnd=tl.p1+slope*(cs[0].t+end*tfm-tl.t1);
+  if(!isFinite(pStart)||!isFinite(pEnd))return;
+  x.strokeStyle=tl.kind==='support'?'#3fb950':'#f85149';x.lineWidth=2;
+  x.setLineDash([7,4]);x.beginPath();x.moveTo(start*cw+cw/2,Y(pStart));x.lineTo(end*cw+cw/2,Y(pEnd));x.stroke();x.setLineDash([]);
+  [ [tl.t1,tl.p1],[tl.t2,tl.p2] ].forEach(function(q){var k=(q[0]-cs[0].t)/tfm;if(k>=0&&k<n){x.fillStyle=x.strokeStyle;x.beginPath();x.arc(k*cw+cw/2,Y(q[1]),3,0,Math.PI*2);x.fill()}});
+  x.font='10px Consolas';x.fillStyle=tl.kind==='support'?'#3fb950':'#f85149';
+  x.fillText((tl.kind==='support'?'AUTO SUPPORT':'AUTO RESISTANCE')+' · '+tl.touches+' touches',6,tl.kind==='support'?H-8:14);
+ });x.lineWidth=1;
  function hl(v,col,lab){x.strokeStyle=col;x.setLineDash([5,4]);x.beginPath();x.moveTo(0,Y(v));x.lineTo(W-AX,Y(v));x.stroke();x.setLineDash([]);x.fillStyle=col;x.fillText(lab+' '+f(v),4,Y(v)-3)}
  hl(price,'#d2a8ff','price');if(p){hl(p.entry,'#c9d1d9','entry');hl(p.stop,'#f85149','SL');hl(p.tp,'#3fb950','TP')}
  var last=all[tot-1],lc=last.c>=last.o?'#238636':'#da3633',ty=Math.max(10,Math.min(H-34,Y(price)));
