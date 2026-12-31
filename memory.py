@@ -76,6 +76,30 @@ def score(feat):
             wt = nb / (nb + k); num += wt * (wb + k * p0) / (nb + k); den += wt
     return num / den, n
 
+def score_at(feat, timestamp):
+    """Point-in-time memory score using only outcomes completed by timestamp (no look-ahead)."""
+    con = _db()
+    rows = con.execute(
+        "select side,symbol,hour,rsi,macd_al,trend,fng,vol_ratio,dist_pct,strength,liq_bias,liq_spike,wick,tf,outcome "
+        "from setups where outcome in ('win','loss') and t_end is not null and t_end<=? "
+        "order by t_end desc limit 3000", (float(timestamp),)).fetchall()
+    con.close()
+    cnt, n, w = {}, 0, 0
+    for row in rows:
+        f = dict(zip(['side','symbol','hour','rsi','macd_al','trend','fng','vol_ratio','dist_pct','strength','liq_bias','liq_spike','wick','tf'], row))
+        win = row[14] == 'win'; n += 1; w += int(win)
+        for bucket in buckets(f):
+            c = cnt.setdefault(bucket, [0, 0]); c[0] += 1; c[1] += int(win)
+    k = C.MEMORY_K
+    p0 = (w + 4) / (n + 10)
+    num, den = 0.5 * p0, 0.5
+    for bucket in buckets(feat):
+        nb, wb = cnt.get(bucket, (0, 0))
+        if nb:
+            wt = nb / (nb + k)
+            num += wt * (wb + k * p0) / (nb + k); den += wt
+    return num / den, n
+
 def log_setup(sym, setup, price, feat, status, reason, est):
     _ensure()
     side, stop = setup['side'], setup['stop']
