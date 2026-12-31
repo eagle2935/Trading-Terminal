@@ -28,7 +28,7 @@ button.on{background:#1f6feb;border-color:#1f6feb;color:#fff}
 </style></head><body>
 <div id="top"><button id="menu-toggle" title="Collapse or expand sidebar">☰</button><b id="sym">-</b><span id="price">-</span><span id="chg" class="m"></span>
 <span class="b">PAPER</span><span id="lock" class="b"></span><span id="status" class="m"></span></div>
-<div id="app-shell"><aside id="sidebar"><div id="side-inner"><div class="side-brand">TRADING TERMINAL</div><nav class="side-nav" aria-label="Main navigation"><button class="active" data-section="home"><span class="nav-icon">⌂</span>Home</button><button data-section="calendar"><span class="nav-icon">▦</span>Calendar</button><button data-section="journal"><span class="nav-icon">▤</span>Journal</button><button data-section="finance"><span class="nav-icon">◈</span>Finance</button><button data-section="review"><span class="nav-icon">◷</span>Review</button><button data-section="backtesting"><span class="nav-icon">▥</span>Backtesting</button><button data-section="settings"><span class="nav-icon">⚙</span>Settings</button></nav><div class="side-foot">PAPER TRADING · READ ONLY</div></div></aside><main id="workspace"><div id="grid">
+<div id="app-shell"><aside id="sidebar"><div id="side-inner"><div class="side-brand">TRADING TERMINAL</div><nav class="side-nav" aria-label="Main navigation"><button class="active" data-section="home"><span class="nav-icon">⌂</span>Home</button><button data-section="calendar"><span class="nav-icon">▦</span>Calendar</button><button data-section="journal"><span class="nav-icon">▤</span>Journal</button><button data-section="finance"><span class="nav-icon">◈</span>Finance</button><button data-section="review"><span class="nav-icon">◷</span>Review</button><button data-section="strategies"><span class="nav-icon">◉</span>Strategy Center</button><button data-section="backtesting"><span class="nav-icon">▥</span>Backtesting</button><button data-section="settings"><span class="nav-icon">⚙</span>Settings</button></nav><div class="side-foot">PAPER TRADING · READ ONLY</div></div></aside><main id="workspace"><div id="grid">
 <div>
  <div class="card"><div id="tools"><span id="tfs"></span>
   <button id="zo">-</button><button id="zi">+</button><button id="lat">latest</button>
@@ -177,7 +177,7 @@ var activeSection='home',workspaceData={journal:[],events:[],settings:{},trades:
 var sectionInfo={
  home:['Home','LIVE PAPER TRADING DASHBOARD'],calendar:['Calendar','ECONOMIC & PERSONAL CALENDAR'],
  journal:['Journal','TRADING JOURNAL'],finance:['Finance','PAPER ACCOUNT & FINANCE'],
- review:['Review','PERFORMANCE REVIEW'],backtesting:['Backtesting','HISTORICAL STRATEGY TESTS'],settings:['Settings','TERMINAL SETTINGS']
+ review:['Review','PERFORMANCE REVIEW'],backtesting:['Backtesting','HISTORICAL STRATEGY TESTS'],strategies:['Strategy Center','STRATEGY LIBRARY & SELECTION'],settings:['Settings','TERMINAL SETTINGS']
 };
 function api(path,method,data){
  return new Promise(function(resolve,reject){
@@ -219,8 +219,38 @@ function renderWorkspace(){
  if(activeSection==='finance')renderFinance(root);
  if(activeSection==='review')renderReview(root);
  if(activeSection==='backtesting')renderBacktesting(root);
+ if(activeSection==='strategies')renderStrategyCenter(root);
  if(activeSection==='settings')renderSettings(root);
 }
+
+function renderStrategyCenter(root){
+ var intro=wsCard('Strategy library');
+ intro.appendChild(wsEl('p','m','Choose which implemented strategy is selected for the terminal. Strategy selection is stored separately from paper trades, journal entries and backtest results. In this foundation release, only the existing baseline is executable; other strategies are visible as planned templates and cannot affect trading.'));
+ root.appendChild(intro);
+ api('/api/strategies','GET').then(function(data){
+  if(activeSection!=='strategies')return;
+  var selected=data.selected||'baseline_2r';
+  var grid=wsEl('div','ws-grid');
+  (data.strategies||[]).forEach(function(st){
+   var card=wsCard(st.name),meta=wsEl('div','m',st.category+' · '+(st.status==='ready'?'READY':'PLANNED'));
+   card.appendChild(meta);
+   card.appendChild(wsEl('p','',st.description));
+   var details=wsEl('p','m','Risk model: '+st.risk_model+' · Target: '+st.reward_risk);
+   card.appendChild(details);
+   if(st.id===selected)card.appendChild(wsEl('div','g','✓ Currently selected'));
+   else if(st.status==='ready')card.appendChild(wsBtn('Select strategy',function(){
+    api('/api/strategies/select','POST',{strategy_id:st.id}).then(function(){wsMessage(st.name+' selected. Existing trades and records were not changed.');renderWorkspace()}).catch(function(e){wsMessage('Could not select strategy: '+e.message)});
+   }));
+   else card.appendChild(wsEl('div','m','Not selectable yet — implementation comes in the next phase.'));
+   grid.appendChild(card);
+  });
+  root.appendChild(grid);
+  var note=wsCard('How this works');
+  note.appendChild(wsEl('p','m','This section currently manages the strategy catalogue and saved selection only. It does not change the live entry engine, open positions, risk settings or backtesting calculations. We will connect each strategy to its own signal and backtest implementation in the next phase.'));
+  root.appendChild(note);
+ }).catch(function(e){wsMessage('Could not load strategy library: '+e.message)});
+}
+
 function renderBacktesting(root){
  var intro=wsCard('Historical strategy backtesting');
  intro.appendChild(wsEl('p','m','Replay the existing paper strategy against historical Binance candles. Results are simulated historical analysis only; they do not place orders or change live paper-trading settings.'));
