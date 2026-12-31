@@ -1,6 +1,16 @@
 import requests
 from config import BASE, SYMBOL
 
+
+def get_usd_eur_rate():
+    """Return the latest EUR per USD rate; fail closed rather than inventing a conversion."""
+    r = requests.get('https://api.frankfurter.app/latest', params={'from': 'USD', 'to': 'EUR'}, timeout=8)
+    r.raise_for_status()
+    rate = float(r.json()['rates']['EUR'])
+    if not 0 < rate < 2:
+        raise ValueError('invalid USD/EUR rate')
+    return {'rate': rate, 'as_of': r.json().get('date'), 'source': 'Frankfurter'}
+
 def get_candles(interval='15m', limit=500, symbol=SYMBOL):
     r = requests.get(BASE + '/fapi/v1/klines',
                      params={'symbol': symbol, 'interval': interval, 'limit': limit},
