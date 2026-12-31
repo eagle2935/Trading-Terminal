@@ -28,7 +28,8 @@ class ApexFullConfluenceIntegrationTests(unittest.TestCase):
         self.assertIn("memory.score(feat)", self.app)
         self.assertIn("paper.open_trade", self.app)
         self.assertIn("C.MAX_CHASE_R", self.app)
-        self.assertIn("news_lock()", self.app)
+        self.assertIn("news_guard=apex_news_lock", self.app)
+        self.assertIn("if -30 <= mins <= C.NEWS_LOCK_MIN:", self.app)
         self.assertIn("paper.daily_loss_hit()", self.app)
 
 
