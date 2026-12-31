@@ -31,6 +31,20 @@ def news_events():
 def news_lock():
     return any(-10 <= n['mins'] <= C.NEWS_LOCK_MIN for n in news_events())
 
+def apex_news_lock():
+    # APEX keeps the full 30-minute pre/post high-impact USD event blackout.
+    now = datetime.now(timezone.utc)
+    for event in K.get('cal', []):
+        if event.get('impact') != 'High' or event.get('country') not in C.NEWS_CURRENCIES:
+            continue
+        dt = datetime.fromisoformat(event['dt'].replace('Z', '+00:00'))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        mins = (dt.astimezone(timezone.utc) - now).total_seconds() / 60
+        if -30 <= mins <= C.NEWS_LOCK_MIN:
+            return True
+    return False
+
 def liq_feat():
     lq = S.get('liq')
     return {'liq_bias': lq['bias'], 'liq_spike': lq['spike']} if lq and time.time() - lq['t'] < 10800 else {}
@@ -66,7 +80,7 @@ def do_scan():
     if sym == VIEW['symbol']:
         S['trendlines'] = K['scan'][sym]['trendlines']
 
-def handle_trigger(sym, tf, trig, cs, sc, price, fng):
+def handle_trigger(sym, tf, trig, cs, sc, price, fng, news_guard=None):
     side, stop, L = trig['side'], trig['stop'], trig['side'] == 'long'
     dist = abs(price - stop)
     if dist <= 0 or (L and price <= stop) or (not L and price >= stop) or dist / price * 100 < C.MIN_STOP_PCT:
@@ -80,7 +94,7 @@ def handle_trigger(sym, tf, trig, cs, sc, price, fng):
                  'fng': fng, 'dist_pct': dist / price * 100}, **liq_feat())
     est = memory.score(feat)
     if abs(price - trig['entry']) > C.MAX_CHASE_R * dist: why = 'price moved'
-    elif news_lock(): why = 'news'
+    elif (news_guard or news_lock)(): why = 'news'
     elif paper.daily_loss_hit(): why = 'daily loss'
     elif len(paper.positions) >= C.MAX_POSITIONS: why = 'max positions'
     elif est[1] >= C.MEMORY_MIN_SAMPLES and est[0] < C.MIN_WIN_PROB: why = 'memory'
@@ -161,7 +175,7 @@ def run_trigger(tf):
                              strength=max(trig['strength'], setup['trendline_touches']),
                              wick=trig['wick'])
             handle_trigger(sym, tf, apex_trig, cs, sc, price,
-                           (S.get('ctx') or {}).get('fng'))
+                           (S.get('ctx') or {}).get('fng'), news_guard=apex_news_lock)
         return
 
     def fetch(sym):
