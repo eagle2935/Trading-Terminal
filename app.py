@@ -103,6 +103,10 @@ def handle_trigger(sym, tf, trig, cs, sc, price, fng):
     K['last'][sym] = rec
 
 def run_trigger(tf):
+    # Never create a paper entry from stale market prices, for either strategy.
+    if time.time() - K.get('prices_t', 0) > 10:
+        S['errors']['prices'] = 'Price feed stale; new entries paused.'
+        return
     # APEX uses its own 15m two-candle setup and trendline confirmation.
     # The existing baseline trigger path below is left unchanged.
     selected = strategies.get_state().get('selected', 'baseline_2r')
