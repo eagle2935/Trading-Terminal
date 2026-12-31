@@ -1,7 +1,7 @@
 """Strategy catalogue and selection persistence.
 
-This module deliberately does not alter the live signal engine. The Strategy Center
-first provides a safe catalogue and saved selection; execution wiring is a later step.
+The selected strategy is read by the paper signal engine. Strategy selection is
+stored separately from trade, journal and backtest records.
 """
 import json
 import os
