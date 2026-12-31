@@ -151,8 +151,26 @@ def do_prices():
 def do_24h(): K['chg'] = data.get_24h()
 def do_ctx(): S['ctx'] = data.get_context()
 def do_cstats(): S['cstats'] = data.get_coin_stats([s[:-4] for s in C.SYMBOLS])
+def archive_news(events):
+    """Append observed calendar events locally; never overwrite an existing archive."""
+    path = os.path.join(HERE, 'news_history.json')
+    try:
+        saved = json.load(open(path, encoding='utf-8'))
+        if not isinstance(saved, list): saved = []
+    except (OSError, ValueError):
+        saved = []
+    known = {(e.get('dt'), e.get('title'), e.get('country')) for e in saved if isinstance(e, dict)}
+    for event in events:
+        key = (event.get('dt'), event.get('title'), event.get('country'))
+        if key not in known:
+            saved.append(event); known.add(key)
+    tmp = path + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f: json.dump(saved, f)
+    os.replace(tmp, path)
+
 def do_cal():
     K['cal'] = data.get_calendar()
+    archive_news(K['cal'])
     K['cal_updated'] = time.time()
     K.pop('cal_error', None)
 
@@ -226,6 +244,8 @@ class H(BaseHTTPRequestHandler):
             body, ct = SNAP, 'application/json'
         elif u.path == '/api/workspace':
             body, ct = json.dumps(workspace.get_workspace(), default=str).encode(), 'application/json'
+        elif u.path == '/api/fx/usd-eur':
+            body, ct = json.dumps(data.get_usd_eur_rate()).encode(), 'application/json'
         elif u.path == '/api/calendar/economic':
             updated = K.get('cal_updated')
             payload = {'ok': True, 'events': K.get('cal', []), 'source': 'Forex Factory calendar feed',
@@ -234,7 +254,9 @@ class H(BaseHTTPRequestHandler):
             body, ct = json.dumps(payload, default=str).encode(), 'application/json'
         elif u.path == '/api/backtest':
             try: res = json.load(open(backtest.OUT))
-            except Exception: res = None
+            except Exception:
+                try: res = json.load(open(backtest.LEGACY_OUT))
+                except Exception: res = None
             body, ct = json.dumps({'progress': backtest.PROGRESS, 'result': res}).encode(), 'application/json'
         elif u.path == '/api/backtest_run':
             q = parse_qs(u.query)
@@ -270,8 +292,9 @@ class H(BaseHTTPRequestHandler):
                     else:
                         deleted_result = False
                         cache_deleted = 0
-                        if os.path.isfile(backtest.OUT):
-                            os.remove(backtest.OUT); deleted_result = True
+                        for result_path in (backtest.OUT, backtest.LEGACY_OUT):
+                            if os.path.isfile(result_path):
+                                os.remove(result_path); deleted_result = True
                         if os.path.isdir(backtest.CACHE):
                             for name in os.listdir(backtest.CACHE):
                                 if re.fullmatch(r'[A-Z0-9]+_(?:1m|5m|15m)_\d+_\d+\.json', name):

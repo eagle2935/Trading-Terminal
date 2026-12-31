@@ -18,3 +18,7 @@ cmc_credits.json
 trades.db
 trades.db-*
 .vscode/
+
+# Runtime-generated outputs and locally archived event history
+runtime/
+news_history.json

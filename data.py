@@ -1,6 +1,16 @@
 import requests
 from config import BASE, SYMBOL
 
+
+def get_usd_eur_rate():
+    """Return the latest EUR per USD rate; fail closed rather than inventing a conversion."""
+    r = requests.get('https://api.frankfurter.app/latest', params={'from': 'USD', 'to': 'EUR'}, timeout=8)
+    r.raise_for_status()
+    rate = float(r.json()['rates']['EUR'])
+    if not 0 < rate < 2:
+        raise ValueError('invalid USD/EUR rate')
+    return {'rate': rate, 'as_of': r.json().get('date'), 'source': 'Frankfurter'}
+
 def get_candles(interval='15m', limit=500, symbol=SYMBOL):
     r = requests.get(BASE + '/fapi/v1/klines',
                      params={'symbol': symbol, 'interval': interval, 'limit': limit},
@@ -217,4 +227,23 @@ def get_candles_range(symbol, interval, start_ms, end_ms):
         if len(rows) < 1500:
             break
         time.sleep(0.15)
+    return out
+
+
+def get_funding_rates(symbol, start_ms, end_ms):
+    """Fetch Binance USD-M perpetual funding settlements for a historical interval."""
+    out, cursor = [], int(start_ms)
+    while cursor <= int(end_ms):
+        r = requests.get(BASE + '/fapi/v1/fundingRate',
+                         params={'symbol': symbol, 'startTime': cursor, 'endTime': int(end_ms), 'limit': 1000}, timeout=20)
+        r.raise_for_status()
+        rows = r.json()
+        if not rows:
+            break
+        out.extend({'t': int(x['fundingTime']), 'rate': float(x['fundingRate'])} for x in rows)
+        next_cursor = int(rows[-1]['fundingTime']) + 1
+        if next_cursor <= cursor or len(rows) < 1000:
+            break
+        cursor = next_cursor
+        time.sleep(0.12)
     return out
