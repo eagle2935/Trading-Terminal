@@ -9,7 +9,7 @@ from indicators import sr_channels
 from pattern import check_trigger
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT, CACHE = os.path.join(HERE, 'backtest_result.json'), os.path.join(HERE, 'cache')
+OUT, LEGACY_OUT, CACHE = os.path.join(HERE, 'runtime', 'backtest_result.json'), os.path.join(HERE, 'backtest_result.json'), os.path.join(HERE, 'cache')
 MINS = {'1m': 1, '5m': 5}
 PROGRESS = {'running': False, 'msg': '', 'pct': 0}
 
@@ -130,7 +130,9 @@ def run(p=None, symbols=None):
                'by_tf': group(tr, lambda t: t['tf']), 'by_side': group(tr, lambda t: t['side']),
                'by_hour': sorted(group(tr, lambda t: '%02d-%02d UTC' % (t['hour'] // 4 * 4, t['hour'] // 4 * 4 + 4)), key=lambda x: x['k']),
                'by_reason': group(tr, lambda t: t['reason']), 'trades': tr}
-        json.dump(res, open(OUT, 'w'))
+        os.makedirs(os.path.dirname(OUT), exist_ok=True)
+        with open(OUT, 'w', encoding='utf-8') as f:
+            json.dump(res, f)
         PROGRESS.update(msg='done', pct=100)
         return res
     finally:
