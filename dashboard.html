@@ -237,7 +237,7 @@ function renderWorkspace(){
 
 function renderStrategyCenter(root){
  var intro=wsCard('Strategy library');
- intro.appendChild(wsEl('p','m','Choose which implemented strategy is selected for the terminal. Strategy selection is stored separately from paper trades, journal entries and backtest results. In this foundation release, only the existing baseline is executable; other strategies are visible as planned templates and cannot affect trading.'));
+ intro.appendChild(wsEl('p','m','Choose the paper-trading strategy used by the signal engine. Selection is stored separately from paper trades, journal entries and backtest results. The existing baseline and APEX CONFLUENCE 2R are independently selectable; planned templates remain disabled.'));
  root.appendChild(intro);
  api('/api/strategies','GET').then(function(data){
   if(activeSection!=='strategies')return;
@@ -258,7 +258,7 @@ function renderStrategyCenter(root){
   });
   root.appendChild(grid);
   var note=wsCard('How this works');
-  note.appendChild(wsEl('p','m','This section currently manages the strategy catalogue and saved selection only. It does not change the live entry engine, open positions, risk settings or backtesting calculations. We will connect each strategy to its own signal and backtest implementation in the next phase.'));
+  note.appendChild(wsEl('p','m','APEX uses the 15-minute two-candle reversal pattern with automatic three-touch trendline confirmation. Its signals use the existing paper risk checks. Historical backtesting for APEX is not yet implemented; the existing baseline backtest remains unchanged.'));
   root.appendChild(note);
  }).catch(function(e){wsMessage('Could not load strategy library: '+e.message)});
 }
