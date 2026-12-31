@@ -3,7 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
-import config as C, data, paper, memory, backtest, workspace
+import config as C, data, paper, memory, backtest, workspace, strategies
 from indicators import ema, rsi, macd, sr_channels
 from pattern import check_trigger
 
@@ -242,6 +242,8 @@ class H(BaseHTTPRequestHandler):
             if sym in C.SYMBOLS: VIEW['symbol'] = sym
             if tf in C.TIMEFRAMES: VIEW['tf'] = tf
             body, ct = SNAP, 'application/json'
+        elif u.path == '/api/strategies':
+            body, ct = json.dumps(strategies.get_state(), default=str).encode(), 'application/json'
         elif u.path == '/api/workspace':
             body, ct = json.dumps(workspace.get_workspace(), default=str).encode(), 'application/json'
         elif u.path == '/api/fx/usd-eur':
@@ -309,6 +311,9 @@ class H(BaseHTTPRequestHandler):
                         res = {'ok': True}
                     else:
                         res = {'ok': False, 'error': 'that does not look like a key (letters, numbers, dashes only)'}
+                elif path == '/api/strategies/select':
+                    selected = strategies.select_strategy(payload.get('strategy_id'))
+                    res = {'ok': True, 'selected': selected}
                 elif path == '/api/workspace/item':
                     item_id = workspace.save_item(payload.get('kind'), payload.get('title'), payload.get('body', ''), payload.get('event_at'), payload.get('id'), payload.get('priority', 'Medium'), payload.get('symbol', ''), payload.get('journal', {}))
                     res = {'ok': True, 'id': item_id}
