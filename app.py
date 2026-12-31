@@ -48,7 +48,7 @@ def do_candles():
     m, sg, h = macd(closes)
     S['candles'], S['ema50'], S['ema200'] = cs, ema(closes, 50), ema(closes, 200)
     S['channels'] = sr_channels(cs, C.PIVOT_PERIOD, C.CHANNEL_W_PCT, C.MIN_STRENGTH, C.MAX_SR, C.LOOKBACK)
-    S['trendlines'] = trendlines.detect_trendlines(cs)
+    S['trendlines'] = (K.get('scan', {}).get(sym) or {}).get('trendlines', [])
     S['rsi'] = rsi(closes)[-1]
     S['macd'] = {'line': m[-1], 'signal': sg[-1], 'hist': h[-1]}
     S['symbol'], S['tf'] = sym, tf
@@ -63,6 +63,8 @@ def do_scan():
                       'rsi': rsi(closes)[-1], 'e50': ema(closes, 50)[-1], 'e200': ema(closes, 200)[-1],
                       'mh': macd(closes)[2][-1], 'closed': closed[-1], 'candles': cs,
                       'trendlines': trendlines.detect_trendlines(cs), 't': time.time()}
+    if sym == VIEW['symbol']:
+        S['trendlines'] = K['scan'][sym]['trendlines']
 
 def handle_trigger(sym, tf, trig, cs, sc, price, fng):
     side, stop, L = trig['side'], trig['stop'], trig['side'] == 'long'
