@@ -28,7 +28,7 @@ button.on{background:#1f6feb;border-color:#1f6feb;color:#fff}
 </style></head><body>
 <div id="top"><button id="menu-toggle" title="Collapse or expand sidebar">☰</button><b id="sym">-</b><span id="price">-</span><span id="chg" class="m"></span>
 <span class="b">PAPER</span><span id="lock" class="b"></span><span id="status" class="m"></span></div>
-<div id="app-shell"><aside id="sidebar"><div id="side-inner"><div class="side-brand">TRADING TERMINAL</div><nav class="side-nav" aria-label="Main navigation"><button class="active" data-section="home"><span class="nav-icon">⌂</span>Home</button><button data-section="calendar"><span class="nav-icon">▦</span>Calendar</button><button data-section="journal"><span class="nav-icon">▤</span>Journal</button><button data-section="finance"><span class="nav-icon">◈</span>Finance</button><button data-section="review"><span class="nav-icon">◷</span>Review</button><button data-section="backtesting"><span class="nav-icon">▥</span>Backtesting</button><button data-section="settings"><span class="nav-icon">⚙</span>Settings</button></nav><div class="side-foot">PAPER TRADING · READ ONLY</div></div></aside><main id="workspace"><div id="grid">
+<div id="app-shell"><aside id="sidebar"><div id="side-inner"><div class="side-brand">TRADING TERMINAL</div><nav class="side-nav" aria-label="Main navigation"><button class="active" data-section="home"><span class="nav-icon">⌂</span>Home</button><button data-section="calendar"><span class="nav-icon">▦</span>Calendar</button><button data-section="journal"><span class="nav-icon">▤</span>Journal</button><button data-section="finance"><span class="nav-icon">◈</span>Finance</button><button data-section="review"><span class="nav-icon">◷</span>Review</button><button data-section="strategies"><span class="nav-icon">◉</span>Strategy Center</button><button data-section="backtesting"><span class="nav-icon">▥</span>Backtesting</button><button data-section="settings"><span class="nav-icon">⚙</span>Settings</button></nav><div class="side-foot">PAPER TRADING · READ ONLY</div></div></aside><main id="workspace"><div id="grid">
 <div>
  <div class="card"><div id="tools"><span id="tfs"></span>
   <button id="zo">-</button><button id="zi">+</button><button id="lat">latest</button>
@@ -80,6 +80,18 @@ function draw(){
  cs.forEach(function(c,k){var px=k*cw+cw/2,up=c.c>=c.o;x.strokeStyle=x.fillStyle=up?'#3fb950':'#f85149';
   x.beginPath();x.moveTo(px,Y(c.h));x.lineTo(px,Y(c.l));x.stroke();
   var t=Y(Math.max(c.o,c.c)),b=Y(Math.min(c.o,c.c));x.fillRect(px-cw*.35,t,Math.max(1,cw*.7),Math.max(1,b-t))});
+ // Automatic trendlines are calculated server-side from confirmed pivots only.
+ (S.trendlines||[]).forEach(function(tl){
+  var slope=(tl.p2-tl.p1)/(tl.t2-tl.t1),tfm=TF[sel.tf],start=Math.max(0,(tl.t1-cs[0].t)/tfm),end=n-1;
+  var pStart=tl.p1+slope*(cs[0].t+start*tfm-tl.t1);
+  var pEnd=tl.p1+slope*(cs[0].t+end*tfm-tl.t1);
+  if(!isFinite(pStart)||!isFinite(pEnd))return;
+  x.strokeStyle=tl.kind==='support'?'#3fb950':'#f85149';x.lineWidth=2;
+  x.setLineDash([7,4]);x.beginPath();x.moveTo(start*cw+cw/2,Y(pStart));x.lineTo(end*cw+cw/2,Y(pEnd));x.stroke();x.setLineDash([]);
+  [ [tl.t1,tl.p1],[tl.t2,tl.p2] ].forEach(function(q){var k=(q[0]-cs[0].t)/tfm;if(k>=0&&k<n){x.fillStyle=x.strokeStyle;x.beginPath();x.arc(k*cw+cw/2,Y(q[1]),3,0,Math.PI*2);x.fill()}});
+  x.font='10px Consolas';x.fillStyle=tl.kind==='support'?'#3fb950':'#f85149';
+  x.fillText((tl.kind==='support'?'AUTO SUPPORT':'AUTO RESISTANCE')+' · '+tl.touches+' touches',6,tl.kind==='support'?H-8:14);
+ });x.lineWidth=1;
  function hl(v,col,lab){x.strokeStyle=col;x.setLineDash([5,4]);x.beginPath();x.moveTo(0,Y(v));x.lineTo(W-AX,Y(v));x.stroke();x.setLineDash([]);x.fillStyle=col;x.fillText(lab+' '+f(v),4,Y(v)-3)}
  hl(price,'#d2a8ff','price');if(p){hl(p.entry,'#c9d1d9','entry');hl(p.stop,'#f85149','SL');hl(p.tp,'#3fb950','TP')}
  var last=all[tot-1],lc=last.c>=last.o?'#238636':'#da3633',ty=Math.max(10,Math.min(H-34,Y(price)));
@@ -177,7 +189,7 @@ var activeSection='home',workspaceData={journal:[],events:[],settings:{},trades:
 var sectionInfo={
  home:['Home','LIVE PAPER TRADING DASHBOARD'],calendar:['Calendar','ECONOMIC & PERSONAL CALENDAR'],
  journal:['Journal','TRADING JOURNAL'],finance:['Finance','PAPER ACCOUNT & FINANCE'],
- review:['Review','PERFORMANCE REVIEW'],backtesting:['Backtesting','HISTORICAL STRATEGY TESTS'],settings:['Settings','TERMINAL SETTINGS']
+ review:['Review','PERFORMANCE REVIEW'],backtesting:['Backtesting','HISTORICAL STRATEGY TESTS'],strategies:['Strategy Center','STRATEGY LIBRARY & SELECTION'],settings:['Settings','TERMINAL SETTINGS']
 };
 function api(path,method,data){
  return new Promise(function(resolve,reject){
@@ -189,7 +201,7 @@ function api(path,method,data){
 }
 function escText(v){return String(v==null?'':v)}
 var USD_EUR_RATE=null,USD_EUR_ASOF='';
- function money(v){var cur=(workspaceData.settings||{}).currency||'USDT',n=Number(v||0);if(cur==='EUR'){if(!(USD_EUR_RATE>0))return 'EUR rate unavailable';return '€'+(n*USD_EUR_RATE).toFixed(2)}return (cur==='USD'?'
+ function money(v){var cur=(workspaceData.settings||{}).currency||'USDT',n=Number(v||0);if(cur==='EUR'){if(!(USD_EUR_RATE>0))return 'EUR rate unavailable';return '€'+(n*USD_EUR_RATE).toFixed(2)}return (cur==='USD'?'$':cur==='USDT'?'':cur+' ')+n.toFixed(2)+(cur==='USDT'?' USDT':'')}
 function dateText(sec){
  if(!sec)return '-';var d=new Date(Number(sec)*1000),settings=workspaceData.settings||{},tz=settings.timezone||'local';
  if(settings.date_format==='iso')return d.toISOString().replace('T',' ').slice(0,19)+' UTC';
@@ -219,320 +231,39 @@ function renderWorkspace(){
  if(activeSection==='finance')renderFinance(root);
  if(activeSection==='review')renderReview(root);
  if(activeSection==='backtesting')renderBacktesting(root);
+ if(activeSection==='strategies')renderStrategyCenter(root);
  if(activeSection==='settings')renderSettings(root);
 }
-function renderBacktesting(root){
- var intro=wsCard('Historical strategy backtesting');
- intro.appendChild(wsEl('p','m','Replay the existing paper strategy against historical Binance candles. Results are simulated historical analysis only; they do not place orders or change live paper-trading settings.'));
- var controls=wsEl('div','ws-form');
- controls.innerHTML='<div class="ws-grid">'+
-  '<label>Lookback days<select id="btdays"><option>3</option><option selected>7</option><option>14</option></select></label>'+
-  '<label>Reward / risk<input id="btrr" type="number" min="0.5" max="6" step="0.1" value="2"></label>'+
-  '<label>Minimum stop %<input id="btstop" type="number" min="0" max="3" step="0.01" value="0.15"></label>'+
-  '<label>Fee %<input id="btfee" type="number" min="0" max="0.3" step="0.01" value="0.05"></label></div>'+
-  '<label><input type="checkbox" id="bttrail" checked> Enable trailing stop in this backtest</label>';
- var actions=wsEl('div','ws-actions');
- var run=wsBtn('Run backtest',function(){
-  if(BT.progress&&BT.progress.running)return;
-  var q=new XMLHttpRequest();q.open('GET','/api/backtest_run?days='+encodeURIComponent($('btdays').value)+'&rr='+encodeURIComponent($('btrr').value)+'&min_stop='+encodeURIComponent($('btstop').value)+'&fee='+encodeURIComponent($('btfee').value)+'&trail='+($('bttrail').checked?1:0));
-  q.onload=function(){btPoll()};q.onerror=function(){var m=$('btmsg');if(m)m.textContent='Could not start the backtest. Check that the server is running.'};q.send();
- },'on');
- var del=wsBtn('Delete saved backtest data',function(){
-  if(BT.progress&&BT.progress.running){wsMessage('Wait for the running backtest to finish before deleting its data.');return}
-  if(!confirm('Delete the saved backtest report and downloaded historical candle cache? This cannot be undone. Paper trades, journal entries, strategy settings and other app data will not be deleted.'))return;
-  api('/api/backtest/delete','POST',{}).then(function(r){BT.result=null;btPoll();wsMessage('Deleted saved backtest report and '+r.cache_files_deleted+' cached candle files. Other trading data was preserved.')}).catch(function(e){wsMessage('Could not delete backtest data: '+e.message)});
- },'');
- actions.appendChild(run);actions.appendChild(del);controls.appendChild(actions);intro.appendChild(controls);
- var status=wsCard('Backtest status and results');status.appendChild(wsEl('p','m','Progress, summary, equity curve, breakdowns and saved trade details appear here.'));
- var msg=wsEl('div','m');msg.id='btmsg';msg.style.margin='6px 0';status.appendChild(msg);
- var sum=wsEl('div');sum.id='btsum';status.appendChild(sum);
- var cv=wsEl('canvas');cv.id='btcv';cv.style.cssText='height:210px;width:100%;display:block;cursor:default';status.appendChild(cv);
- var tabs=wsEl('div');tabs.id='bttabs';status.appendChild(tabs);
- var trades=wsCard('Backtested trade records');var tradeTable=wsEl('div');tradeTable.id='bttrades';tradeTable.className='ws-table-wrap';trades.appendChild(tradeTable);
- root.appendChild(intro);root.appendChild(status);root.appendChild(trades);
- root.appendChild(wsEl('p','m','Saved report: backtest_result.json. Downloaded candle cache is reusable backtest input data. Clearing backtest data does not affect paper trades, journal entries or strategy settings.'));
- btPoll();
-}
-function renderCalendar(root){
- if(window.calendarLiveTimer){clearInterval(window.calendarLiveTimer);window.calendarLiveTimer=null}
- var state={date:new Date(),view:'month',impact:'All',country:'All',range:'All',category:'All',search:'',econ:[],source:null,updated:null,error:null,loaded:false,selected:null,edit:null,formDirty:false};
- var tz=(workspaceData.settings||{}).timezone||'local';
- function fmtDate(d,opts){try{return new Intl.DateTimeFormat(undefined,Object.assign({timeZone:tz==='local'?undefined:tz},opts||{})).format(d)}catch(e){return d.toLocaleString()}}
- function epochForInput(v){var m=/^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)$/.exec(v);if(!m)return NaN;var target=Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5]);if(tz==='local')return new Date(+m[1],+m[2]-1,+m[3],+m[4],+m[5]).getTime()/1000;for(var i=0;i<3;i++){var parts=new Intl.DateTimeFormat('en-US',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(target));var o={};parts.forEach(function(p){o[p.type]=p.value});var asUTC=Date.UTC(+o.year,+o.month-1,+o.day,+o.hour,+o.minute);target+=Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5])-asUTC}return target/1000}
- function inputValue(sec){var d=new Date(Number(sec)*1000);if(tz==='local')return d.getFullYear()+'-'+pd2(d.getMonth()+1)+'-'+pd2(d.getDate())+'T'+pd2(d.getHours())+':'+pd2(d.getMinutes());var p={};new Intl.DateTimeFormat('en-CA',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(d).forEach(function(x){p[x.type]=x.value});return p.year+'-'+p.month+'-'+p.day+'T'+p.hour+':'+p.minute}
- function category(e){var t=(e.title||'').toLowerCase();if(/cpi|ppi|pce|inflation/.test(t))return'Inflation';if(/fomc|interest rate|fed chair|federal reserve/.test(t))return'Central bank';if(/nfp|non-farm|unemployment|jobless|payroll/.test(t))return'Employment';if(/gdp/.test(t))return'GDP';if(/retail sales|consumer confidence|pmi|treasury/.test(t))return'Other';return'Other'}
- function getEvents(){return (workspaceData.events||[]).map(function(e){return Object.assign({},e,{kind:'personal',at:Number(e.event_at),country:'Personal',impact:e.priority||'Medium',category:'Personal reminder',status:e.completed?'Completed':'Upcoming'})}).concat(state.econ.map(function(e){return Object.assign({},e,{kind:'economic',at:Date.parse(e.dt)/1000,currency:e.currency||e.country,category:category(e)})})).filter(function(e){return Number.isFinite(e.at)})}
- var toolbar=wsEl('div','cal-toolbar'),title=wsEl('strong','', ''),calArea=wsEl('div'),detail=wsCard('Event details');detail.classList.add('cal-detail');
- var shell=wsEl('div','cal-shell');shell.appendChild(calArea);shell.appendChild(detail);root.appendChild(toolbar);root.appendChild(shell);
- var prev=wsBtn('‹',function(){move(-1)}),next=wsBtn('›',function(){move(1)}),today=wsBtn('Today',function(){state.date=new Date();render()});toolbar.appendChild(prev);toolbar.appendChild(next);toolbar.appendChild(today);
- var viewSel=wsEl('select');[['month','Month'],['week','Week'],['day','Day']].forEach(function(a){var o=wsEl('option','',a[1]);o.value=a[0];viewSel.appendChild(o)});viewSel.value=state.view;viewSel.onchange=function(){state.view=this.value;render()};toolbar.appendChild(viewSel);toolbar.appendChild(title);
- function sel(options,val,fn){var s=wsEl('select');options.forEach(function(x){var o=wsEl('option','',x);o.value=x;s.appendChild(o)});s.value=val;s.onchange=function(){fn(this.value);render()};toolbar.appendChild(s)}
- sel(['All','High','Medium','Low'],'All',function(v){state.impact=v});sel(['All','United States','Other countries'],'All',function(v){state.country=v});sel(['All','Today','This week','Upcoming'],state.range,function(v){state.range=v});sel(['All','Inflation','Employment','Central bank','GDP','Other','Personal reminder'],'All',function(v){state.category=v});
- var search=wsEl('input');search.placeholder='Search events';search.value=state.search;search.oninput=function(){state.search=this.value;var pos=this.selectionStart;render();var fresh=toolbar.querySelector('input');fresh.focus();fresh.setSelectionRange(pos,pos)};toolbar.appendChild(search);
- function calFields(d){if(tz==='local')return{y:d.getFullYear(),m:d.getMonth()+1,d:d.getDate()};var p={};new Intl.DateTimeFormat('en-US',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(d).forEach(function(x){p[x.type]=x.value});return{y:+p.year,m:+p.month,d:+p.day}}
- function dayKey(d){var q=calFields(d);return q.y+'-'+pd2(q.m)+'-'+pd2(q.d)}
- function calDate(y,m,d){return new Date(Date.UTC(y,m-1,d,12))}
- function move(n){var q=calFields(state.date);if(state.view==='month'){var z=new Date(Date.UTC(q.y,q.m-1+n,1,12));state.date=calDate(z.getUTCFullYear(),z.getUTCMonth()+1,Math.min(q.d,new Date(Date.UTC(z.getUTCFullYear(),z.getUTCMonth()+1,0)).getUTCDate()))}else state.date=calDate(q.y,q.m,q.d+n*(state.view==='week'?7:1));render()}
- function visibleEvents(){var all=getEvents(),q=calFields(new Date()),base=Date.UTC(q.y,q.m-1,q.d),first=base,last=base+86400000;if(state.range==='This week'){first-=((new Date(base).getUTCDay()+6)%7)*86400000;last=first+7*86400000}else if(state.range==='Upcoming')last=base+45*86400000;function boundary(ms){var d=new Date(ms);return epochForInput(d.getUTCFullYear()+'-'+pd2(d.getUTCMonth()+1)+'-'+pd2(d.getUTCDate())+'T00:00')}var start=boundary(first),end=boundary(last);all=all.filter(function(e){var country=e.kind==='personal'?'Personal':(/United States|USD|US/.test(e.country||'')||/USD/.test(e.currency||''))?'United States':'Other countries';return(state.impact==='All'||e.impact===state.impact)&&(state.country==='All'||(state.country==='United States'?country==='United States':country==='Other countries'))&&(state.range==='All'||(e.at>=start&&e.at<end))&&(state.category==='All'||e.category===state.category)&&(!state.search||((e.title+' '+(e.country||'')+' '+(e.currency||'')).toLowerCase().indexOf(state.search.toLowerCase())>=0))});return all.sort(function(a,b){return a.at-b.at})}
- function render(){toolbar.querySelector('select').value=state.view;title.textContent=fmtDate(state.date,state.view==='month'?{month:'long',year:'numeric'}:state.view==='week'?{month:'short',day:'numeric',year:'numeric'}:{weekday:'long',month:'long',day:'numeric',year:'numeric'})+' · '+(tz==='local'?Intl.DateTimeFormat().resolvedOptions().timeZone:tz);calArea.innerHTML='';var events=visibleEvents(),now=Date.now()/1000,high=state.econ.filter(function(e){return e.impact==='High'&&Date.parse(e.dt)/1000>=now}).sort(function(a,b){return Date.parse(a.dt)-Date.parse(b.dt)})[0];
-  if(high){var mins=Math.max(0,Math.floor((Date.parse(high.dt)/1000-now)/60)),warn=wsEl('div','cal-warning','HIGH IMPACT · '+high.title+' · '+(mins<60?mins+'m':Math.floor(mins/60)+'h '+mins%60+'m')+' · '+fmtDate(new Date(Date.parse(high.dt)),{dateStyle:'medium',timeStyle:'short'}));calArea.appendChild(warn)}
-  var nextHigh=high?wsEl('div','cal-source','Countdown to next high impact: '+high.title+' in '+Math.floor((Date.parse(high.dt)/1000-now)/3600)+'h '+Math.floor(((Date.parse(high.dt)/1000-now)%3600)/60)+'m'):wsEl('div','cal-source','No upcoming high-impact event in the loaded feed.');calArea.appendChild(nextHigh);
-  var fresh=state.updated?('Feed: '+state.source+' · updated '+fmtDate(new Date(state.updated*1000),{dateStyle:'medium',timeStyle:'short'})+(Date.now()/1000-state.updated>7200?' · STALE':'')):state.loaded?'Economic calendar unavailable':'Loading economic calendar…';if(state.error)fresh+=' · '+state.error;if(state.loaded&&!state.updated)fresh+=' · No fabricated events are shown.';calArea.appendChild(wsEl('div','cal-source',fresh));var todayEcon=state.econ.filter(function(e){return dayKey(new Date(Date.parse(e.dt)))===dayKey(new Date())});var summary=wsEl('div','cal-source','Today’s market events: '+(todayEcon.length?todayEcon.map(function(e){return fmtDate(new Date(Date.parse(e.dt)),{hour:'2-digit',minute:'2-digit'})+' '+e.title+' ('+e.impact+')'}).join(' · '):state.loaded?'none reported by the loaded feed':'Loading event summary…'));calArea.appendChild(summary);
-  if(state.view==='month')drawMonth(events);else drawAgenda(events);drawDetail(events)
- }
- function choose(e){state.selected=e.kind+':'+e.id;render()}
- function drawMonth(events){var grid=wsEl('div','cal-month');['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].forEach(function(x){grid.appendChild(wsEl('div','cal-dow',x))});var q=calFields(state.date),firstDow=new Date(Date.UTC(q.y,q.m-1,1)).getUTCDay(),start=1-((firstDow+6)%7),todayKey=dayKey(new Date()),picked=dayKey(state.date);for(var i=0;i<42;i++){var x=new Date(Date.UTC(q.y,q.m-1,start+i,12)),d=calDate(x.getUTCFullYear(),x.getUTCMonth()+1,x.getUTCDate()),key=dayKey(d),cell=wsEl('div','cal-day'+(x.getUTCMonth()+1!==q.m?' outside':'')+(key===todayKey?' today':'')+(key===picked?' selected':''));cell.appendChild(wsEl('span','cal-num',String(x.getUTCDate())));cell.onclick=(function(day){return function(){state.date=day;state.view='day';render()}})(d);events.filter(function(e){return dayKey(new Date(e.at*1000))===key}).slice(0,3).forEach(function(e){var chip=wsEl('span','cal-chip '+(e.kind==='personal'?'personal':String(e.impact).toLowerCase()),(e.kind==='personal'?'REM ':'')+fmtDate(new Date(e.at*1000),{hour:'2-digit',minute:'2-digit'})+' '+e.title);chip.title=e.title;chip.onclick=function(ev){ev.stopPropagation();choose(e)};cell.appendChild(chip)});grid.appendChild(cell)}calArea.appendChild(grid)}
- function drawAgenda(events){var list=wsEl('div','cal-agenda'),q=calFields(state.date),weekday=new Date(Date.UTC(q.y,q.m-1,q.d)).getUTCDay(),offset=state.view==='week'?((weekday+6)%7):0,count=state.view==='week'?7:1;for(var i=0;i<count;i++){var d=calDate(q.y,q.m,q.d-offset+i),key=dayKey(d),dayEvents=events.filter(function(e){return dayKey(new Date(e.at*1000))===key});list.appendChild(wsEl('div','cal-label',fmtDate(d,{weekday:'long',month:'long',day:'numeric'})));dayEvents.forEach(function(e){var row=wsEl('div','cal-agenda-row'),when=wsEl('span','m',fmtDate(new Date(e.at*1000),{hour:'2-digit',minute:'2-digit'})),name=wsEl('button','',e.title+' · '+(e.kind==='personal'?'Reminder':e.country+' · '+e.impact));name.onclick=function(){choose(e)};row.appendChild(when);row.appendChild(name);list.appendChild(row)});if(!dayEvents.length)list.appendChild(wsEl('div','cal-agenda-row m','No events loaded for this day.'))}calArea.appendChild(list)}
- function drawDetail(events){detail.innerHTML='';detail.appendChild(wsEl('h3','',state.edit?'Edit reminder':'Event details'));var selected=events.filter(function(e){return state.selected===e.kind+':'+e.id})[0];if(selected){detail.appendChild(wsEl('strong','',selected.title));[['Type',selected.kind==='personal'?'Personal reminder':'Economic event'],['Time',fmtDate(new Date(selected.at*1000),{dateStyle:'full',timeStyle:'short'})],['Country / currency',selected.country+' · '+(selected.currency||'-')],['Impact / status',(selected.impact||'-')+' · '+(selected.status||'Upcoming')],['Actual',selected.actual||'Not reported'],['Forecast',selected.forecast||'Not reported'],['Previous',selected.previous||'Not reported'],['Source',selected.source||'Local reminder']].forEach(function(a){detail.appendChild(wsEl('div','cal-label',a[0]));detail.appendChild(wsEl('div','',String(a[1]||'-')))});if(selected.body)detail.appendChild(wsEl('p','m',selected.body));if(selected.symbol)detail.appendChild(wsEl('div','cal-label','Trading symbol · '+selected.symbol));if(selected.kind==='personal'){detail.appendChild(wsBtn(selected.completed?'Mark incomplete':'Mark completed',function(){api('/api/workspace/complete','POST',{id:selected.id,completed:!selected.completed}).then(loadWorkspace).catch(function(e){wsMessage(e.message)})}));detail.appendChild(wsBtn('Edit reminder',function(){state.edit=selected;renderForm()}));detail.appendChild(wsBtn('Delete',function(){if(confirm('Delete this reminder?'))api('/api/workspace/delete','POST',{kind:'event',id:selected.id}).then(function(){state.selected=null;loadWorkspace()}).catch(function(e){wsMessage(e.message)})}))}return}
-  detail.appendChild(wsEl('p','m','Select an event to view its details.'));var formTitle=wsEl('h3','',state.edit?'Edit reminder':'New personal reminder');detail.appendChild(formTitle);renderForm()}
- function renderForm(){var old=detail.querySelector('.ws-form');if(old)old.remove();state.formDirty=false;var e=state.edit,form=wsEl('div','ws-form');form.innerHTML='<input id="cal-title" maxlength="160" placeholder="Reminder title"><textarea id="cal-body" placeholder="Description"></textarea><label>Date and time <input id="cal-date" type="datetime-local"></label><label>Priority<select id="cal-priority"><option>High</option><option selected>Medium</option><option>Low</option></select></label><input id="cal-symbol" maxlength="24" placeholder="Trading symbol (optional, e.g. BTCUSDT)">';form.oninput=function(){state.formDirty=true};detail.appendChild(form);$('cal-title').value=e?e.title:'';$('cal-body').value=e?e.body:'';$('cal-date').value=e?inputValue(e.at):inputValue(Date.now()/1000);$('cal-priority').value=e?e.priority||'Medium':'Medium';$('cal-symbol').value=e?e.symbol||'':'';form.appendChild(wsBtn(e?'Update reminder':'Save reminder',function(){var at=epochForInput($('cal-date').value),name=$('cal-title').value.trim();if(!name||!Number.isFinite(at)){wsMessage('Enter a title and valid date/time.');return}api('/api/workspace/item','POST',{kind:'event',id:e&&e.id,title:name,body:$('cal-body').value,event_at:at,priority:$('cal-priority').value,symbol:$('cal-symbol').value}).then(function(){state.edit=null;wsMessage('Reminder saved.');loadWorkspace()}).catch(function(x){wsMessage(x.message)})},'on'));if(e)form.appendChild(wsBtn('Cancel edit',function(){state.edit=null;render()}))}
- function refreshEconomic(){api('/api/calendar/economic','GET').then(function(d){state.econ=d.events||[];state.updated=d.updated_at;state.source=d.source;state.error=d.error;state.loaded=true;if(!state.formDirty&&!detail.contains(document.activeElement)&&!toolbar.contains(document.activeElement))render()}).catch(function(e){state.error=e.message;state.loaded=true;if(!state.formDirty&&!detail.contains(document.activeElement)&&!toolbar.contains(document.activeElement))render()})}
- render();refreshEconomic();window.calendarLiveTimer=setInterval(refreshEconomic,60000);
-}
-function renderJournal(root){
- var trades=workspaceData.trades||[],entries=workspaceData.journal||[];
- var wrap=wsEl('div','ws-grid'),form=wsCard('Trade journal entry'),list=wsCard('Journal history');
- var box=wsEl('div','ws-form');
- box.innerHTML='<label>Entry title<input id="jr-title" maxlength="160" placeholder="e.g. BTCUSDT — support retest long"></label>'+
-  '<label>Link a closed paper trade (optional)<select id="jr-trade"><option value="">Manual / unlinked entry</option></select></label>'+
-  '<label>Setup / strategy<textarea id="jr-setup" maxlength="500" placeholder="Market structure, level, trigger, timeframe and confluence"></textarea></label>'+
-  '<div class="ws-grid"><label>Direction<select id="jr-side"><option value="">Not specified</option><option value="Long">Long</option><option value="Short">Short</option></select></label>'+
-  '<label>Entry price<input id="jr-entry" type="number" min="0" step="any" placeholder="Entry price"></label>'+
-  '<label>Exit price<input id="jr-exit" type="number" min="0" step="any" placeholder="Exit price"></label>'+
-  '<label>Emotional state<input id="jr-emotions" maxlength="500" placeholder="Calm, FOMO, hesitation…"></label></div>'+
-  '<label>Trade notes / thesis<textarea id="jr-body" maxlength="10000" placeholder="Why did you take or skip this trade? What did you observe?"></textarea></label>'+
-  '<label>Mistakes / rule violations<textarea id="jr-mistakes" maxlength="3000" placeholder="What went wrong? Any rule broken?"></textarea></label>'+
-  '<label>Lesson learned<textarea id="jr-lesson" maxlength="3000" placeholder="What will you repeat or change next time?"></textarea></label>'+
-  '<label>Tags<input id="jr-tags" maxlength="300" placeholder="breakout, trend, patience (comma separated)"></label>';
- var editing=null;
- var tradeSelect=box.querySelector('#jr-trade');
- trades.forEach(function(t){var o=wsEl('option','','#'+t.id+' · '+t.symbol+' · '+String(t.side||'').toUpperCase()+' · '+money(t.pnl));o.value=t.id;tradeSelect.appendChild(o)});
- function val(id){return box.querySelector('#'+id).value}
- function set(id,v){box.querySelector('#'+id).value=v==null?'':v}
- function clearForm(){editing=null;set('jr-title','');set('jr-trade','');set('jr-setup','');set('jr-side','');set('jr-entry','');set('jr-exit','');set('jr-emotions','');set('jr-body','');set('jr-mistakes','');set('jr-lesson','');set('jr-tags','');save.textContent='Save journal entry';cancel.style.display='none'}
- function fillTrade(){
-  var t=trades.filter(function(x){return String(x.id)===val('jr-trade')})[0];if(!t)return;
-  set('jr-side',t.side==='long'?'Long':t.side==='short'?'Short':'');
-  set('jr-entry',t.entry);set('jr-exit',t.exit);
-  if(!val('jr-title'))set('jr-title',t.symbol+' · '+String(t.side||'').toUpperCase()+' trade');
- }
- tradeSelect.onchange=fillTrade;
- var save=wsBtn('Save journal entry',function(){
-  var title=val('jr-title').trim(),body=val('jr-body').trim();
-  if(!title){wsMessage('Enter a title for this journal entry.');return}
-  if(!body&&!val('jr-setup')&&!val('jr-lesson')&&!val('jr-mistakes')){wsMessage('Add trade notes, a setup, a mistake or a lesson.');return}
-  var journal={trade_id:val('jr-trade'),setup:val('jr-setup'),side:val('jr-side'),entry_price:val('jr-entry'),exit_price:val('jr-exit'),emotions:val('jr-emotions'),mistakes:val('jr-mistakes'),lesson:val('jr-lesson'),tags:val('jr-tags')};
-  api('/api/workspace/item','POST',{kind:'journal',id:editing&&editing.id,title:title,body:val('jr-body'),journal:journal})
-   .then(function(){wsMessage(editing?'Journal entry updated.':'Journal entry saved.');loadWorkspace()})
-   .catch(function(e){wsMessage(e.message)});
- },'on');
- var cancel=wsBtn('Cancel edit',clearForm);cancel.style.display='none';box.appendChild(save);box.appendChild(cancel);form.appendChild(box);
- var search=wsEl('input');search.placeholder='Search journal entries…';search.style.cssText='width:100%;margin:10px 0;background:#0d1117;color:#c9d1d9;border:1px solid #30363d;border-radius:5px;padding:9px;font:inherit';
- var items=wsEl('div','ws-list');
- function editEntry(j){
-  editing=j;set('jr-title',j.title);set('jr-trade',j.trade_id||'');set('jr-setup',j.setup);set('jr-side',j.side);set('jr-entry',j.entry_price);set('jr-exit',j.exit_price);set('jr-emotions',j.emotions);set('jr-body',j.body);set('jr-mistakes',j.mistakes);set('jr-lesson',j.lesson);set('jr-tags',j.tags);save.textContent='Update journal entry';cancel.style.display='inline-block';form.scrollIntoView({behavior:'smooth',block:'start'});
- }
- function drawList(){
-  items.innerHTML='';var q=search.value.trim().toLowerCase();
-  entries.filter(function(j){return !q||[j.title,j.body,j.setup,j.side,j.emotions,j.mistakes,j.lesson,j.tags].join(' ').toLowerCase().indexOf(q)>=0}).forEach(function(j){
-   var it=wsEl('div','ws-item'),head=wsEl('div','ws-item-head');head.appendChild(wsEl('strong','',j.title));head.appendChild(wsEl('span','m',dateText(j.updated_at)));it.appendChild(head);
-   var meta=[];if(j.trade_id)meta.push('Paper trade #'+j.trade_id);if(j.side)meta.push(j.side);if(j.entry_price)meta.push('Entry '+f(j.entry_price));if(j.exit_price)meta.push('Exit '+f(j.exit_price));if(j.tags)meta.push(j.tags);
-   if(meta.length)it.appendChild(wsEl('div','m',meta.join(' · ')));
-   if(j.setup)it.appendChild(wsEl('p','', 'SETUP · '+j.setup));
-   if(j.body)it.appendChild(wsEl('p','',j.body));
-   if(j.emotions)it.appendChild(wsEl('p','', 'EMOTIONS · '+j.emotions));
-   if(j.mistakes)it.appendChild(wsEl('p','r','MISTAKES · '+j.mistakes));
-   if(j.lesson)it.appendChild(wsEl('p','g','LESSON · '+j.lesson));
-   var actions=wsEl('div','ws-actions');actions.appendChild(wsBtn('Edit',function(){editEntry(j)}));
-   actions.appendChild(wsBtn('Delete',function(){if(confirm('Delete this journal entry?'))api('/api/workspace/delete','POST',{kind:'journal',id:j.id}).then(loadWorkspace).catch(function(e){wsMessage(e.message)})}));
-   it.appendChild(actions);items.appendChild(it);
+function renderStrategyCenter(root){
+ var intro=wsCard('Strategy library');
+ intro.appendChild(wsEl('p','m','Choose the paper-trading strategy used by the signal engine. Selection is stored separately from paper trades, journal entries and backtest results. The existing baseline and APEX CONFLUENCE 2R are independently selectable; planned templates remain disabled.'));
+ root.appendChild(intro);
+ api('/api/strategies','GET').then(function(data){
+  if(activeSection!=='strategies')return;
+  var selected=data.selected||'baseline_2r';
+  var grid=wsEl('div','ws-grid');
+  (data.strategies||[]).forEach(function(st){
+   var card=wsCard(st.name),meta=wsEl('div','m',st.category+' · '+(st.status==='ready'?'READY':'PLANNED'));
+   card.appendChild(meta);
+   card.appendChild(wsEl('p','',st.description));
+   card.appendChild(wsEl('p','m','Risk model: '+st.risk_model+' · Target: '+st.reward_risk));
+   if(st.id===selected)card.appendChild(wsEl('div','g','✓ Currently selected'));
+   else if(st.status==='ready')card.appendChild(wsBtn('Select strategy',function(){
+    api('/api/strategies/select','POST',{strategy_id:st.id}).then(function(){
+     wsMessage(st.name+' selected. Existing trades and records were not changed.');
+     renderWorkspace();
+    }).catch(function(e){wsMessage('Could not select strategy: '+e.message)});
+   }));
+   else card.appendChild(wsEl('div','m','Not selectable yet — implementation comes in the next phase.'));
+   grid.appendChild(card);
   });
-  if(!items.children.length)items.appendChild(wsEl('p','m',q?'No journal entries match this search.':'Your journal is empty. Add your first trade review.'));
- }
- search.oninput=drawList;list.appendChild(search);list.appendChild(items);drawList();
- var note=wsEl('p','m','Journal entries are stored locally in trades.db. Linking a trade adds context only; it never changes paper orders, results, strategy or risk settings.');
- form.appendChild(note);wrap.appendChild(form);wrap.appendChild(list);root.appendChild(wrap);
+  root.appendChild(grid);
+  var note=wsCard('How this works');
+  note.appendChild(wsEl('p','m','APEX uses the 15-minute two-candle reversal pattern with automatic three-touch trendline confirmation. Its signals use the existing paper risk checks. Historical backtesting for APEX is not yet implemented; the existing baseline backtest remains unchanged.'));
+  root.appendChild(note);
+ }).catch(function(e){wsMessage('Could not load strategy library: '+e.message)});
 }
-function renderFinance(root){
- var stats=S.stats||{},positions=S.positions||[],floating=0;
- positions.forEach(function(p){var q=coin(p.symbol),price=q&&q.p?q.p:p.entry;floating+=(price-p.entry)*p.qty*(p.side==='long'?1:-1)});
- var grid=wsEl('div','ws-kpis');
- [['Starting paper balance',money((stats.balance||1000)-(stats.total||0))],['Realised PnL',money(stats.total)],['Today realised',money(stats.today)],['Unrealised PnL',money(floating)],['Current paper equity',money((stats.balance||1000)+floating)],['Closed trades',String(stats.n||0)],['Open positions',String(positions.length)],['Position size',money(S.size||100)]].forEach(function(k){grid.appendChild(wsKpi(k[0],k[1],k[1].indexOf('-')===0?'r':''))});
- root.appendChild(grid);
- var hist=wsCard('Closed paper trades'),wrap=wsEl('div','ws-table-wrap'),t=wsEl('table');
- t.innerHTML='<tr><th>Coin</th><th>Side</th><th>Entry</th><th>Exit</th><th>Net PnL</th><th>Reason</th><th>Closed</th></tr>';
- (workspaceData.trades||[]).forEach(function(x){var tr=wsEl('tr');[x.symbol,x.side,Number(x.entry).toFixed(6),Number(x.exit).toFixed(6),money(x.pnl),x.reason,dateText(x.close_t)].forEach(function(v,i){tr.appendChild(wsEl('td',i===4?(x.pnl>=0?'g':'r'):'',v))});t.appendChild(tr)});
- wrap.appendChild(t);hist.appendChild(wrap);root.appendChild(hist);
- var open=wsCard('Open paper positions (live mark)'),ol=wsEl('div','ws-list');
- positions.forEach(function(p){var q=coin(p.symbol),price=q&&q.p?q.p:p.entry,pnl=(price-p.entry)*p.qty*(p.side==='long'?1:-1),it=wsEl('div','ws-item');it.appendChild(wsEl('strong','',p.symbol+' · '+p.side.toUpperCase()));it.appendChild(wsEl('p','', 'Entry '+Number(p.entry).toFixed(6)+' · Mark '+Number(price).toFixed(6)+' · Unrealised '+money(pnl)+' · SL '+Number(p.stop).toFixed(6)+' · TP '+Number(p.tp).toFixed(6)));ol.appendChild(it)});
- if(!ol.children.length)ol.appendChild(wsEl('p','m','No open paper positions.'));
- open.appendChild(ol);root.appendChild(open);
-}
-function renderReview(root){
- var all=(workspaceData.trades||[]).filter(function(t){return Number.isFinite(Number(t.close_t))&&Number.isFinite(Number(t.pnl))}).slice().sort(function(a,b){return a.close_t-b.close_t});
- var controls=wsCard('Filter closed paper trades');
- var form=wsEl('div','ws-form');
- form.innerHTML='<label>Period<select id="rv-period"><option value="all">All history</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option></select></label><label>Coin<select id="rv-coin"><option value="all">All coins</option></select></label><label>Direction<select id="rv-side"><option value="all">Both directions</option><option value="long">Long</option><option value="short">Short</option></select></label><label>Outcome<select id="rv-outcome"><option value="all">All outcomes</option><option value="win">Winning trades</option><option value="loss">Losing trades</option><option value="breakeven">Breakeven</option></select></label>';
- var coinSelect=form.querySelector('#rv-coin');
- Array.from(new Set(all.map(function(t){return String(t.symbol||'Unknown')}))).sort().forEach(function(sym){var o=document.createElement('option');o.value=sym;o.textContent=sym;coinSelect.appendChild(o)});
- controls.appendChild(form);
- var actions=wsEl('div','ws-actions');
- actions.appendChild(wsBtn('Export filtered CSV',function(){
-  var rows=filtered(),cols=['id','symbol','side','entry','exit','qty','pnl','reason','open_t','close_t'];
-  function cell(v){var s=String(v==null?'':v);return '"'+s.replace(/"/g,'""')+'"'}
-  var csv=[cols.join(',')].concat(rows.map(function(t){return cols.map(function(k){return cell(t[k])}).join(',')})).join('\r\n');
-  var blob=new Blob([csv],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='trading-review.csv';a.click();setTimeout(function(){URL.revokeObjectURL(url)},1000);
- },'on'));
- controls.appendChild(actions);root.appendChild(controls);
- var results=wsEl('div','');root.appendChild(results);
- function filtered(){
-  var period=form.querySelector('#rv-period').value,coin=form.querySelector('#rv-coin').value,side=form.querySelector('#rv-side').value,outcome=form.querySelector('#rv-outcome').value,cut=period==='all'?0:Date.now()/1000-Number(period)*86400;
-  return all.filter(function(t){if(cut&&Number(t.close_t)<cut)return false;if(coin!=='all'&&String(t.symbol||'Unknown')!==coin)return false;if(side!=='all'&&String(t.side||'').toLowerCase()!==side)return false;if(outcome==='win'&&!(t.pnl>0))return false;if(outcome==='loss'&&!(t.pnl<0))return false;if(outcome==='breakeven'&&Number(t.pnl)!==0)return false;return true});
- }
- function paint(){
-  results.innerHTML='';var trades=filtered(),n=trades.length,w=trades.filter(function(t){return t.pnl>0}).length,l=trades.filter(function(t){return t.pnl<0}).length;
-  var wins=trades.filter(function(t){return t.pnl>0}).reduce(function(a,t){return a+Number(t.pnl)},0),losses=-trades.filter(function(t){return t.pnl<0}).reduce(function(a,t){return a+Number(t.pnl)},0),net=wins-losses,eq=0,peak=0,maxdd=0,curve=[];
-  trades.forEach(function(t){eq+=Number(t.pnl);peak=Math.max(peak,eq);maxdd=Math.max(maxdd,peak-eq);curve.push([Number(t.close_t),eq])});
-  var grid=wsEl('div','ws-kpis');
-  [['Closed trades',n],['Win rate',n?(w/n*100).toFixed(1)+'%':'-'],['Net PnL',money(net)],['Expectancy',n?money(net/n):'-'],['Profit factor',losses?(wins/losses).toFixed(2):wins?'∞':'-'],['Max drawdown',money(maxdd)],['Wins / losses',w+' / '+l],['Average win',w?money(wins/w):'-'],['Average loss',l?money(-losses/l):'-']].forEach(function(k){grid.appendChild(wsKpi(k[0],String(k[1]),(k[0]==='Net PnL'&&net<0)||(k[0]==='Average loss'?'r':'')?'r':''))});
-  results.appendChild(grid);
-  var curveCard=wsCard('Realised equity curve');var canvas=wsEl('canvas','');canvas.style.width='100%';canvas.style.height='190px';canvas.style.display='block';curveCard.appendChild(canvas);
-  if(!curve.length)curveCard.appendChild(wsEl('p','m','No closed trades match these filters.'));
-  results.appendChild(curveCard);
-  if(curve.length){
-   var dpr=window.devicePixelRatio||1,W=Math.max(300,canvas.clientWidth),H=190;canvas.width=W*dpr;canvas.height=H*dpr;var ctx=canvas.getContext('2d');ctx.scale(dpr,dpr);var lo=Math.min(0,...curve.map(function(p){return p[1]})),hi=Math.max(0,...curve.map(function(p){return p[1]}));if(hi===lo)hi=lo+1;
-   ctx.strokeStyle='#30363d';ctx.beginPath();ctx.moveTo(36,H-18-(0-lo)/(hi-lo)*(H-34));ctx.lineTo(W-8,H-18-(0-lo)/(hi-lo)*(H-34));ctx.stroke();
-   ctx.fillStyle='#8b949e';ctx.font='11px sans-serif';ctx.fillText(money(hi),3,13);ctx.fillText(money(lo),3,H-5);
-   ctx.strokeStyle=eq>=0?'#3fb950':'#f85149';ctx.lineWidth=2;ctx.beginPath();curve.forEach(function(p,i){var x=36+(curve.length===1?0:i/(curve.length-1))*(W-48),y=H-18-(p[1]-lo)/(hi-lo)*(H-34);if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y)});ctx.stroke();
-  }
-  var groups={};trades.forEach(function(t){var k=String(t.symbol||'Unknown'),g=groups[k]||(groups[k]={n:0,pnl:0,w:0});g.n++;g.pnl+=Number(t.pnl);if(t.pnl>0)g.w++});
-  var byCoin=wsCard('Performance by coin'),table=wsEl('table');table.innerHTML='<tr><th>Coin</th><th>Trades</th><th>Win rate</th><th>Net PnL</th></tr>';
-  Object.keys(groups).sort().forEach(function(k){var g=groups[k],tr=wsEl('tr');[k,g.n,(g.w/g.n*100).toFixed(1)+'%',money(g.pnl)].forEach(function(v,i){tr.appendChild(wsEl('td',i===3?(g.pnl>=0?'g':'r'):'' ,String(v)))});table.appendChild(tr)});byCoin.appendChild(table);results.appendChild(byCoin);
-  var recent=wsCard('Filtered trade history'),hist=wsEl('table');hist.innerHTML='<tr><th>Closed</th><th>Coin</th><th>Side</th><th>Entry</th><th>Exit</th><th>PnL</th><th>Exit reason</th></tr>';
-  trades.slice().reverse().slice(0,100).forEach(function(t){var tr=wsEl('tr');[dateText(t.close_t),t.symbol||'-',String(t.side||'-').toUpperCase(),Number(t.entry||0).toFixed(6),Number(t.exit||0).toFixed(6),money(t.pnl),t.reason||'-'].forEach(function(v,i){tr.appendChild(wsEl('td',i===5?(t.pnl>=0?'g':'r'):'',String(v)))});hist.appendChild(tr)});
-  if(!trades.length)recent.appendChild(wsEl('p','m','No closed paper trades match the selected filters.'));else recent.appendChild(hist);results.appendChild(recent);
- }
- form.querySelectorAll('select').forEach(function(el){el.onchange=paint});paint();
- var note=wsCard('How to read this review');note.appendChild(wsEl('p','m','This section analyses closed paper trades stored in trades.db. Fees are already included in recorded PnL. Maximum drawdown is calculated from the chronological realised-equity curve starting at zero. Filters affect the metrics, chart, coin breakdown, trade history and CSV export. Review does not alter strategy settings or place orders.'));root.appendChild(note);
-}
-function renderSettings(root){
- var s=workspaceData.settings||{},card=wsCard('Display & dashboard preferences'),form=wsEl('div','ws-form');
- form.innerHTML='<label>Timezone<select id="set-timezone"><option value="local">Device local time</option><option value="UTC">UTC</option><option value="Europe/Berlin">Europe/Berlin</option><option value="Asia/Karachi">Asia/Karachi</option><option value="America/New_York">America/New_York</option></select></label><label>Display currency<select id="set-currency"><option>USDT</option><option>USD</option><option>EUR</option></select></label><label>Date format<select id="set-date"><option value="local">Localised</option><option value="iso">ISO</option></select></label><label>Dashboard refresh interval<select id="set-refresh"><option value="1">1 second</option><option value="2">2 seconds</option><option value="3">3 seconds</option><option value="5">5 seconds</option><option value="10">10 seconds</option></select></label>';
- form.querySelector('#set-timezone').value=s.timezone||'local';form.querySelector('#set-currency').value=s.currency||'USDT';form.querySelector('#set-date').value=s.date_format||'local';form.querySelector('#set-refresh').value=s.refresh_seconds||'1';
- form.appendChild(wsBtn('Save preferences',function(){
-  var vals={timezone:$('set-timezone').value,currency:$('set-currency').value,date_format:$('set-date').value,refresh_seconds:$('set-refresh').value};
-  api('/api/workspace/settings','POST',{settings:vals}).then(function(){workspaceData.settings=vals;wsMessage('Preferences saved.');if(vals.currency==='EUR')api('/api/fx/usd-eur','GET').then(function(x){USD_EUR_RATE=Number(x.rate);USD_EUR_ASOF=x.as_of||'';renderWorkspace()}).catch(function(){USD_EUR_RATE=null;renderWorkspace();wsMessage('EUR conversion rate unavailable; values are not converted.')});else renderWorkspace();if(window.pollTimer)clearInterval(window.pollTimer);window.pollTimer=setInterval(poll,Number(vals.refresh_seconds)*1000)}).catch(function(e){wsMessage(e.message)});
- },'on'));
- card.appendChild(form);root.appendChild(card);
- var safe=wsCard('Trading safety');safe.appendChild(wsEl('p','m','Paper mode only. Strategy rules and risk limits remain protected from accidental edits in this preferences panel. API keys stay in your local .env file and are never displayed here.'));safe.appendChild(wsEl('p','m','The server binds to 127.0.0.1. It has no user login; keep it local and do not expose this service to a network without adding authentication.'));safe.appendChild(wsEl('p','g','PAPER_MODE remains enabled · No real exchange orders'));root.appendChild(safe);
-}
-document.querySelectorAll('.side-nav button').forEach(function(b){b.onclick=function(){showSection(b.getAttribute('data-section'))}});
-$('menu-toggle').onclick=function(){$('sidebar').classList.toggle('collapsed')};
 
-function poll(){var q=new XMLHttpRequest();q.open('GET','/api/state?symbol='+sel.symbol+'&tf='+sel.tf);
- q.onload=function(){try{S=JSON.parse(q.responseText);if(!S.coins)S.coins=[];render()}catch(e){$('status').textContent='waiting for data...'}};
- q.onerror=function(){$('status').textContent='server not reachable';$('status').className='r'};q.send()}
-var cv=$('chart');
-cv.onmousedown=function(e){drag={x:e.clientX,off:vw.off}};
-window.onmouseup=function(){drag=null};
-cv.onmousemove=function(e){var r=cv.getBoundingClientRect();mx=e.clientX-r.left;my=e.clientY-r.top;
- if(drag&&lastCw)vw.off=drag.off+Math.round((e.clientX-drag.x)/lastCw);draw()};
-cv.onmouseleave=function(){mx=-1;draw()};
-cv.ondblclick=function(){vw.n=100;vw.off=0;draw()};
-cv.addEventListener('wheel',function(e){e.preventDefault();vw.n=Math.max(20,Math.round(vw.n*(e.deltaY<0?0.85:1/0.85)));draw()},{passive:false});
-$('zi').onclick=function(){vw.n=Math.max(20,Math.round(vw.n*.8));draw()};
-$('zo').onclick=function(){vw.n=Math.round(vw.n/.8);draw()};
-$('lat').onclick=function(){vw.off=0;draw()};
-$('keybtn').onclick=function(){var q=new XMLHttpRequest();q.open('POST','/api/setkey');q.setRequestHeader('Content-Type','application/json');
- q.onload=function(){try{var r=JSON.parse(q.responseText);$('keymsg').textContent=r.ok?'saved. First reading takes a few seconds.':r.error;if(r.ok)$('keyin').value=''}catch(e){$('keymsg').textContent='error'}};
- q.send(JSON.stringify({key:$('keyin').value}))};
-$('liqbtn').onclick=function(){var q=new XMLHttpRequest();q.open('GET','/api/liq_refresh');q.send()};
-var BT={};
-function btPoll(){var q=new XMLHttpRequest();q.open('GET','/api/backtest');q.onload=function(){try{BT=JSON.parse(q.responseText);renderBT()}catch(e){}};q.send()}
-function drawBT(c){var cv=$('btcv');if(!cv)return;var dp=window.devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;cv.width=W*dp;cv.height=H*dp;var x=cv.getContext('2d');x.scale(dp,dp);x.clearRect(0,0,W,H);
- if(!c||c.length<2){x.fillStyle='#8b949e';x.fillText('no trades',10,20);return}
- var lo=0,hi=0;c.forEach(function(p){lo=Math.min(lo,p[1]);hi=Math.max(hi,p[1])});if(hi==lo)hi=lo+1;
- var t0=c[0][0],t1=c[c.length-1][0];function X(t){return 40+(t-t0)/((t1-t0)||1)*(W-50)}function Y(v){return H-14-(v-lo)/(hi-lo)*(H-28)}
- x.strokeStyle='#30363d';x.beginPath();x.moveTo(40,Y(0));x.lineTo(W-10,Y(0));x.stroke();
- x.fillStyle='#8b949e';x.font='10px Consolas';x.fillText(f(hi,1),2,Y(hi)+4);x.fillText(f(lo,1),2,Y(lo)+4);x.fillText('0',2,Y(0)+4);
- x.strokeStyle=c[c.length-1][1]>=0?'#3fb950':'#f85149';x.lineWidth=1.6;x.beginPath();c.forEach(function(p,k){k?x.lineTo(X(p[0]),Y(p[1])):x.moveTo(X(p[0]),Y(p[1]))});x.stroke()}
-function renderBT(){
- var pr=BT.progress||{},r=BT.result,msg=$('btmsg'),run=$('btrun'),sm=$('btsum'),tb=$('bttabs'),tradeBox=$('bttrades');
- if(!msg||!sm)return;
- msg.textContent=pr.running?('Running… '+pr.msg+' '+pr.pct+'% — historical simulation only'):(r?('Last run '+new Date(r.when*1000).toLocaleString()+' | '+r.params.days+' days | '+r.coins+' coins | '+(r.skipped||[]).length+' skipped'):'No saved backtest yet. Choose settings and run a backtest.');
- if(run)run.disabled=!!pr.running;
- sm.innerHTML='';
- if(!r){sm.appendChild(el('div','m','No saved result. Run a backtest to populate this section.'));if(tb)tb.innerHTML='';if(tradeBox)tradeBox.textContent='No backtested trades saved.';if($('btcv'))drawBT([]);return}
- var s=r.summary||{};
- sm.appendChild(el('div',s.net>=0?'g':'r',r.verdict||'Backtest completed.'));
- var kpis=wsEl('div','ws-kpis');
- [['Total trades',s.n],['Wins / losses',(s.wins||0)+' / '+((s.n||0)-(s.wins||0))],['Win rate',f(s.rate,1)+'%'],['Net PnL after fees','
-setInterval(btPoll,3000);
-poll();loadWorkspace();window.pollTimer=setInterval(poll,1500);setInterval(draw,1000);window.onresize=draw;
-</script></body></html>
-+money(s.net)],['Trading fees','
-poll();loadWorkspace();window.pollTimer=setInterval(poll,1500);setInterval(draw,1000);window.onresize=draw;
-</script></body></html>
-+money(s.fees)],['Funding costs',f(s.funding||0,4)],['Profit factor',s.pf==null?'N/A':f(s.pf,2)],['Expectancy','
-poll();loadWorkspace();window.pollTimer=setInterval(poll,1500);setInterval(draw,1000);window.onresize=draw;
-</script></body></html>
-+money(s.exp)+' ('+f(s.exp_r,2)+'R)'],['Max drawdown','
-poll();loadWorkspace();window.pollTimer=setInterval(poll,1500);setInterval(draw,1000);window.onresize=draw;
-</script></body></html>
-+money(s.max_dd)],['Average win','
-poll();loadWorkspace();window.pollTimer=setInterval(poll,1500);setInterval(draw,1000);window.onresize=draw;
-</script></body></html>
-+money(s.avg_win)],['Average loss','
-poll();loadWorkspace();window.pollTimer=setInterval(poll,1500);setInterval(draw,1000);window.onresize=draw;
-</script></body></html>
-+money(s.avg_loss)],['Worst losing streak',(s.worst_streak||0)+' trades'],['Signals before portfolio limits',r.candidates||0]].forEach(function(v){kpis.appendChild(wsKpi(v[0],String(v[1]),v[0]==='Net PnL after fees'?(s.net>=0?'g':'r'):''))});
- sm.appendChild(kpis);
- sm.appendChild(wsEl('div','m','Settings: '+r.params.days+' days · RR '+r.params.rr+' · minimum stop '+r.params.min_stop_pct+'% · fee '+r.params.fee_pct+'% · trailing '+(r.params.trail?'on':'off')+' · timeframes '+(r.params.tfs||[]).join(', ')+' · position cap '+r.params.max_pos+' · '+r.coins+' coins tested'));
- sm.appendChild(wsEl('div','m',(r.skipped||[]).length?'Skipped symbols / errors: '+r.skipped.join(' | '):'All selected symbols completed without a recorded skip.'));
- drawBT(s.curve||[]);
- if(tb){tb.innerHTML='';[['By coin',r.by_coin],['By timeframe',r.by_tf],['By side',r.by_side],['By hour (UTC)',r.by_hour],['Exit reason',r.by_reason]].forEach(function(g){
-  var card=wsCard(g[0]),t=el('table');t.innerHTML='<tr><th>'+g[0]+'</th><th>trades</th><th>win %</th><th>net $</th></tr>';
-  (g[1]||[]).forEach(function(x){var tr=el('tr');[x.k,x.n,x.rate.toFixed(1)+'%',f(x.net,2)].forEach(function(v,i){tr.appendChild(el('td',i===3?(x.net>=0?'g':'r'):'',v))});t.appendChild(tr)});card.appendChild(t);tb.appendChild(card);
- }) }
- if(tradeBox){tradeBox.innerHTML='';var trades=r.trades||[],t=el('table');t.innerHTML='<tr><th>Symbol</th><th>TF</th><th>Side</th><th>Entry UTC</th><th>Exit UTC</th><th>Entry</th><th>Exit</th><th>Reason</th><th>R</th><th>Trading fees</th><th>Funding</th><th>Net PnL</th></tr>';
-  trades.forEach(function(x){var tr=el('tr'),vals=[x.sym,x.tf,String(x.side||'').toUpperCase(),new Date(x.t0).toLocaleString('en-GB',{timeZone:'UTC'}),new Date(x.t1).toLocaleString('en-GB',{timeZone:'UTC'}),f(x.entry),f(x.exit),x.reason,f(x.r,2),money(x.fee),money(x.funding||0),money(x.pnl)];
-   vals.forEach(function(v,i){tr.appendChild(el('td',i===2?(x.side==='long'?'g':'r'):(i===11?(x.pnl>=0?'g':'r'):''),String(v)))});t.appendChild(tr)});
-  tradeBox.appendChild(t);tradeBox.appendChild(el('div','m','Showing '+trades.length+' saved simulated trades. Total portfolio trades: '+(s.n||0)+'.'))}
-}
-poll();loadWorkspace();window.pollTimer=setInterval(poll,1500);setInterval(draw,1000);window.onresize=draw;
-</script></body></html>
-:'')+n.toFixed(2)+(cur==='USDT'?' USDT':'')}
-function dateText(sec){
- if(!sec)return '-';var d=new Date(Number(sec)*1000),settings=workspaceData.settings||{},tz=settings.timezone||'local';
- if(settings.date_format==='iso')return d.toISOString().replace('T',' ').slice(0,19)+' UTC';
- try{return d.toLocaleString(undefined,tz==='local'?{}:{timeZone:tz})}catch(e){return d.toLocaleString()}
-}
-function wsEl(tag,cls,txt){var e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e}
-function wsCard(title){var x=wsEl('div','ws-card');x.appendChild(wsEl('h3','',title));return x}
-function wsKpi(label,value,cls){var x=wsEl('div','ws-kpi');x.appendChild(wsEl('small','',label));x.appendChild(wsEl('strong',cls||'',value));return x}
-function wsBtn(label,fn,cls){var b=wsEl('button',cls||'',label);b.type='button';b.onclick=fn;return b}
-function wsMessage(t){$('ws-message').textContent=t||''}
-function loadWorkspace(){
- api('/api/workspace','GET').then(function(d){workspaceData=d;workspaceLoaded=true;renderWorkspace();var seconds=Number((d.settings||{}).refresh_seconds||1);if(window.pollTimer){clearInterval(window.pollTimer);window.pollTimer=setInterval(poll,seconds*1000)}}).catch(function(e){wsMessage('Could not load workspace: '+e.message)});
-}
-function showSection(name){
- activeSection=name;
- if(name!=='calendar'&&window.calendarLiveTimer){clearInterval(window.calendarLiveTimer);window.calendarLiveTimer=null}
- document.querySelectorAll('.side-nav button').forEach(function(b){b.className=b.getAttribute('data-section')===name?'active':''});
- $('grid').style.display=name==='home'?'grid':'none';
- $('section-placeholder').style.display=name==='home'?'none':'block';
- $('section-title').textContent=sectionInfo[name][0];$('section-tag').textContent=sectionInfo[name][1];
- if(name!=='home')loadWorkspace();
-}
-function renderWorkspace(){
- var root=$('ws-content');root.innerHTML='';
- if(activeSection==='calendar')renderCalendar(root);
- if(activeSection==='journal')renderJournal(root);
- if(activeSection==='finance')renderFinance(root);
- if(activeSection==='review')renderReview(root);
- if(activeSection==='backtesting')renderBacktesting(root);
- if(activeSection==='settings')renderSettings(root);
-}
 function renderBacktesting(root){
  var intro=wsCard('Historical strategy backtesting');
  intro.appendChild(wsEl('p','m','Replay the existing paper strategy against historical Binance candles. Results are simulated historical analysis only; they do not place orders or change live paper-trading settings.'));
@@ -549,6 +280,7 @@ function renderBacktesting(root){
   var q=new XMLHttpRequest();q.open('GET','/api/backtest_run?days='+encodeURIComponent($('btdays').value)+'&rr='+encodeURIComponent($('btrr').value)+'&min_stop='+encodeURIComponent($('btstop').value)+'&fee='+encodeURIComponent($('btfee').value)+'&trail='+($('bttrail').checked?1:0));
   q.onload=function(){btPoll()};q.onerror=function(){var m=$('btmsg');if(m)m.textContent='Could not start the backtest. Check that the server is running.'};q.send();
  },'on');
+ run.id='btrun';
  var del=wsBtn('Delete saved backtest data',function(){
   if(BT.progress&&BT.progress.running){wsMessage('Wait for the running backtest to finish before deleting its data.');return}
   if(!confirm('Delete the saved backtest report and downloaded historical candle cache? This cannot be undone. Paper trades, journal entries, strategy settings and other app data will not be deleted.'))return;
@@ -778,26 +510,7 @@ function renderBT(){
  var s=r.summary||{};
  sm.appendChild(el('div',s.net>=0?'g':'r',r.verdict||'Backtest completed.'));
  var kpis=wsEl('div','ws-kpis');
- [['Total trades',s.n],['Wins / losses',(s.wins||0)+' / '+((s.n||0)-(s.wins||0))],['Win rate',f(s.rate,1)+'%'],['Net PnL after fees','
-setInterval(btPoll,3000);
-poll();loadWorkspace();window.pollTimer=setInterval(poll,1500);setInterval(draw,1000);window.onresize=draw;
-</script></body></html>
-+money(s.net)],['Trading fees','
-poll();loadWorkspace();window.pollTimer=setInterval(poll,1500);setInterval(draw,1000);window.onresize=draw;
-</script></body></html>
-+money(s.fees)],['Funding costs',f(s.funding||0,4)],['Profit factor',s.pf==null?'N/A':f(s.pf,2)],['Expectancy','
-poll();loadWorkspace();window.pollTimer=setInterval(poll,1500);setInterval(draw,1000);window.onresize=draw;
-</script></body></html>
-+money(s.exp)+' ('+f(s.exp_r,2)+'R)'],['Max drawdown','
-poll();loadWorkspace();window.pollTimer=setInterval(poll,1500);setInterval(draw,1000);window.onresize=draw;
-</script></body></html>
-+money(s.max_dd)],['Average win','
-poll();loadWorkspace();window.pollTimer=setInterval(poll,1500);setInterval(draw,1000);window.onresize=draw;
-</script></body></html>
-+money(s.avg_win)],['Average loss','
-poll();loadWorkspace();window.pollTimer=setInterval(poll,1500);setInterval(draw,1000);window.onresize=draw;
-</script></body></html>
-+money(s.avg_loss)],['Worst losing streak',(s.worst_streak||0)+' trades'],['Signals before portfolio limits',r.candidates||0]].forEach(function(v){kpis.appendChild(wsKpi(v[0],String(v[1]),v[0]==='Net PnL after fees'?(s.net>=0?'g':'r'):''))});
+ [['Total trades',s.n],['Wins / losses',(s.wins||0)+' / '+((s.n||0)-(s.wins||0))],['Win rate',f(s.rate,1)+'%'],['Net PnL after fees',money(s.net)],['Trading fees',money(s.fees)],['Funding costs',money(s.funding||0)],['Profit factor',s.pf==null?'N/A':f(s.pf,2)],['Expectancy',money(s.exp)+' ('+f(s.exp_r,2)+'R)'],['Max drawdown',money(s.max_dd)],['Average win',money(s.avg_win)],['Average loss',money(s.avg_loss)],['Worst losing streak',(s.worst_streak||0)+' trades'],['Signals before portfolio limits',r.candidates||0]].forEach(function(v){kpis.appendChild(wsKpi(v[0],String(v[1]),v[0]==='Net PnL after fees'?(s.net>=0?'g':'r'):''))});
  sm.appendChild(kpis);
  sm.appendChild(wsEl('div','m','Settings: '+r.params.days+' days · RR '+r.params.rr+' · minimum stop '+r.params.min_stop_pct+'% · fee '+r.params.fee_pct+'% · trailing '+(r.params.trail?'on':'off')+' · timeframes '+(r.params.tfs||[]).join(', ')+' · position cap '+r.params.max_pos+' · '+r.coins+' coins tested'));
  sm.appendChild(wsEl('div','m',(r.skipped||[]).length?'Skipped symbols / errors: '+r.skipped.join(' | '):'All selected symbols completed without a recorded skip.'));

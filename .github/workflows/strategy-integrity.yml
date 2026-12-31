@@ -1,0 +1,42 @@
+name: Strategy integrity checks
+
+on:
+  push:
+    branches:
+      - main
+      - "feature/**"
+      - "fix/**"
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  python-and-strategy-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Compile Python modules
+        run: python -m py_compile *.py
+      - name: Check dashboard JavaScript syntax
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          html = Path("dashboard.html").read_text(encoding="utf-8")
+          if html.count("<script>") != 1 or html.count("</script>") != 1:
+              raise SystemExit("dashboard must contain exactly one script block")
+          script = html.split("<script>", 1)[1].split("</script>", 1)[0]
+          Path("/tmp/dashboard.js").write_text(script, encoding="utf-8")
+          PY
+          node --check /tmp/dashboard.js
+      - name: Run strategy unit tests
+        run: python -m unittest discover -s tests -v
