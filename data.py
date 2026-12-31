@@ -228,3 +228,22 @@ def get_candles_range(symbol, interval, start_ms, end_ms):
             break
         time.sleep(0.15)
     return out
+
+
+def get_funding_rates(symbol, start_ms, end_ms):
+    """Fetch Binance USD-M perpetual funding settlements for a historical interval."""
+    out, cursor = [], int(start_ms)
+    while cursor <= int(end_ms):
+        r = requests.get(BASE + '/fapi/v1/fundingRate',
+                         params={'symbol': symbol, 'startTime': cursor, 'endTime': int(end_ms), 'limit': 1000}, timeout=20)
+        r.raise_for_status()
+        rows = r.json()
+        if not rows:
+            break
+        out.extend({'t': int(x['fundingTime']), 'rate': float(x['fundingRate'])} for x in rows)
+        next_cursor = int(rows[-1]['fundingTime']) + 1
+        if next_cursor <= cursor or len(rows) < 1000:
+            break
+        cursor = next_cursor
+        time.sleep(0.12)
+    return out
