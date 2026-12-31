@@ -27,7 +27,7 @@ def load(sym, tf, start, end):
     json.dump(cs, open(f, 'w'))
     return cs
 
-def sim_coin(sym, p, c15, small):
+def sim_coin(sym, p, c15, small, funding_rates=()):
     t15, trades, cache = [c['t'] for c in c15], [], {}
     for tf, cs in small.items():
         mins = MINS[tf]; ahead = max(1, int(p['hold_min'] // mins)); busy = -1
@@ -71,10 +71,13 @@ def sim_coin(sym, p, c15, small):
             exit_p = exit_mark * (1 - exit_impact if L else 1 + exit_impact)
             qty = p['size'] / entry
             fee = (entry + exit_p) * qty * p['fee_pct'] / 100
-            pnl = (exit_p - entry) * qty * d - fee
+            t0, t1 = cs[i + 1]['t'], cs[k]['t'] + mins * 60000
+            funding_fee = sum(p['size'] * float(fr['rate']) * (1 if L else -1)
+                              for fr in funding_rates if t0 < fr['t'] <= t1)
+            pnl = (exit_p - entry) * qty * d - fee - funding_fee
             busy = k
-            trades.append({'sym': sym, 'tf': tf, 'side': trig['side'], 't0': cs[i + 1]['t'], 't1': cs[k]['t'] + mins * 60000,
-                           'entry': entry, 'entry_mark': entry_mark, 'exit': exit_p, 'exit_mark': exit_mark, 'pnl': pnl, 'fee': fee, 'r': (exit_p - entry) * d / dist, 'reason': reason,
+            trades.append({'sym': sym, 'tf': tf, 'side': trig['side'], 't0': t0, 't1': t1,
+                           'entry': entry, 'entry_mark': entry_mark, 'exit': exit_p, 'exit_mark': exit_mark, 'pnl': pnl, 'fee': fee, 'funding': funding_fee, 'r': (exit_p - entry) * d / dist, 'reason': reason,
                            'hour': datetime.fromtimestamp(c['t'] / 1000, timezone.utc).hour})
     return trades
 
@@ -97,7 +100,7 @@ def stats(tr):
     n = len(tr)
     step = max(1, len(curve) // 300)
     return {'n': n, 'wins': len(w), 'rate': len(w) / n * 100 if n else 0, 'net': sum(t['pnl'] for t in tr),
-            'fees': sum(t['fee'] for t in tr), 'avg_win': gp / len(w) if w else 0, 'avg_loss': -gl / len(l) if l else 0,
+            'fees': sum(t['fee'] for t in tr), 'funding': sum(t.get('funding', 0) for t in tr), 'avg_win': gp / len(w) if w else 0, 'avg_loss': -gl / len(l) if l else 0,
             'pf': gp / gl if gl else None, 'exp': sum(t['pnl'] for t in tr) / n if n else 0,
             'exp_r': sum(t['r'] for t in tr) / n if n else 0, 'max_dd': dd, 'worst_streak': worst, 'curve': curve[::step]}
 
@@ -113,12 +116,16 @@ def run(p=None, symbols=None):
     try:
         now, day = int(time.time() * 1000), 86400000
         start = (now // day - int(p['days'])) * day
-        syms, allt, skipped = symbols or list(C.SYMBOLS), [], []
+        syms, allt, skipped, funding_missing = symbols or list(C.SYMBOLS), [], [], []
         for n, sym in enumerate(syms):
             PROGRESS.update(msg='%s (%d of %d)' % (sym, n + 1, len(syms)), pct=int(n / len(syms) * 100))
             try:
                 c15 = load(sym, '15m', start - 5 * day, now)
-                allt += sim_coin(sym, p, c15, {tf: load(sym, tf, start, now) for tf in p['tfs']})
+                try:
+                    rates = data.get_funding_rates(sym, start, now)
+                except Exception as funding_error:
+                    rates = []; funding_missing.append('%s: %s' % (sym, str(funding_error)[:60]))
+                allt += sim_coin(sym, p, c15, {tf: load(sym, tf, start, now) for tf in p['tfs']}, rates)
             except Exception as e:
                 skipped.append('%s: %s' % (sym, str(e)[:50]))
         tr = portfolio(allt, p['max_pos']); s = stats(tr)
@@ -126,6 +133,7 @@ def run(p=None, symbols=None):
                    '%s after fees: net $%.2f, profit factor %s. This is past data on simulated fills, not a promise.' %
                    ('PROFITABLE' if s['net'] > 0 else 'LOSING', s['net'], 'n/a' if s['pf'] is None else '%.2f' % s['pf']))
         res = {'params': p, 'when': time.time(), 'coins': len(syms) - len(skipped), 'skipped': skipped, 'candidates': len(allt),
+               'funding': {'included': not funding_missing, 'missing_symbols': funding_missing},
                'summary': s, 'verdict': verdict, 'by_coin': group(tr, lambda t: t['sym'].replace('USDT', '')),
                'by_tf': group(tr, lambda t: t['tf']), 'by_side': group(tr, lambda t: t['side']),
                'by_hour': sorted(group(tr, lambda t: '%02d-%02d UTC' % (t['hour'] // 4 * 4, t['hour'] // 4 * 4 + 4)), key=lambda x: x['k']),
@@ -142,6 +150,7 @@ def show(res):
     s = res['summary']
     print('\n%d days, %d coins, %s | %d trades (%d signals before the max-positions limit)' % (res['params']['days'], res['coins'], res['params']['tfs'], s['n'], res['candidates']))
     print('win rate %.1f%% | net $%.2f | fees $%.2f | profit factor %s | expectancy $%.3f (%.2fR) per trade' % (s['rate'], s['net'], s['fees'], s['pf'] and round(s['pf'], 2), s['exp'], s['exp_r']))
+    print('funding costs $%.4f' % s.get('funding', 0))
     print('avg win $%.2f | avg loss $%.2f | max drawdown $%.2f | worst losing streak %d' % (s['avg_win'], s['avg_loss'], s['max_dd'], s['worst_streak']))
     for name in ('by_coin', 'by_tf', 'by_side', 'by_reason'):
         print(name[3:].upper().ljust(8), ' | '.join('%s n=%d %.0f%% $%.2f' % (g['k'], g['n'], g['rate'], g['net']) for g in res[name][:8]))
