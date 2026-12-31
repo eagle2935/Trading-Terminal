@@ -61,8 +61,12 @@ def _best_line(candles, pivots, side, tolerance):
             score = (len(hits), t2, -broken)
             if best is None or score > best[0]:
                 first, last = hits[0], hits[-1]
-                best = (score, {'kind': side, 't1': first[1], 'p1': first[2],
-                                't2': last[1], 'p2': last[2],
+                # Store projected prices at the displayed endpoints so every
+                # consumer (chart and strategy gate) uses exactly the same slope.
+                first_price = p1 + slope*(first[1]-t1)
+                last_price = p1 + slope*(last[1]-t1)
+                best = (score, {'kind': side, 't1': first[1], 'p1': first_price,
+                                't2': last[1], 'p2': last_price,
                                 'slope_per_hour': slope*3600000,
                                 'touches': len(hits), 'tolerance': tolerance,
                                 'confirmed': True})
