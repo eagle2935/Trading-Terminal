@@ -26,7 +26,7 @@ class ApexPatternTests(unittest.TestCase):
         self.assertAlmostEqual(result["similarity"], 0.05, places=2)
 
     def test_same_colour_pair_is_rejected(self):
-        rows = [self.candles[0], candle(20000, 99.0, 102.0, 98.9, 101.0), self.candles[2]]
+        rows = [self.candles[0], candle(20000, 101.0, 102.0, 98.9, 99.0), self.candles[2]]
         self.assertIsNone(apex_strategy.detect_opposite_similar_pair(rows))
 
     def test_body_size_outside_tolerance_is_rejected(self):
