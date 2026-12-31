@@ -82,7 +82,7 @@ function draw(){
   var t=Y(Math.max(c.o,c.c)),b=Y(Math.min(c.o,c.c));x.fillRect(px-cw*.35,t,Math.max(1,cw*.7),Math.max(1,b-t))});
  // Automatic trendlines are calculated server-side from confirmed pivots only.
  (S.trendlines||[]).forEach(function(tl){
-  var slope=(tl.p2-tl.p1)/(tl.t2-tl.t1),start= Math.max(0,(tl.t1-cs[0].t)/tfm),end=n-1;
+  var slope=(tl.p2-tl.p1)/(tl.t2-tl.t1),tfm=TF[sel.tf],start=Math.max(0,(tl.t1-cs[0].t)/tfm),end=n-1;
   var pStart=tl.p1+slope*(cs[0].t+start*tfm-tl.t1);
   var pEnd=tl.p1+slope*(cs[0].t+end*tfm-tl.t1);
   if(!isFinite(pStart)||!isFinite(pEnd))return;
