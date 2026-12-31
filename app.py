@@ -226,6 +226,8 @@ class H(BaseHTTPRequestHandler):
             body, ct = SNAP, 'application/json'
         elif u.path == '/api/workspace':
             body, ct = json.dumps(workspace.get_workspace(), default=str).encode(), 'application/json'
+        elif u.path == '/api/fx/usd-eur':
+            body, ct = json.dumps(data.get_usd_eur_rate()).encode(), 'application/json'
         elif u.path == '/api/calendar/economic':
             updated = K.get('cal_updated')
             payload = {'ok': True, 'events': K.get('cal', []), 'source': 'Forex Factory calendar feed',
@@ -234,7 +236,9 @@ class H(BaseHTTPRequestHandler):
             body, ct = json.dumps(payload, default=str).encode(), 'application/json'
         elif u.path == '/api/backtest':
             try: res = json.load(open(backtest.OUT))
-            except Exception: res = None
+            except Exception:
+                try: res = json.load(open(backtest.LEGACY_OUT))
+                except Exception: res = None
             body, ct = json.dumps({'progress': backtest.PROGRESS, 'result': res}).encode(), 'application/json'
         elif u.path == '/api/backtest_run':
             q = parse_qs(u.query)
